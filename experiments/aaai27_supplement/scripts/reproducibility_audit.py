@@ -103,8 +103,8 @@ def check_cross_eval_contract() -> dict[str, Any]:
     return {
         "ok": (
             len(CROSS_EVAL_ATTACKS) == 9
-            and len(CROSS_EVAL_DEFENSES) == 5
-            and manifest.get("total_cells") == 225
+            and len(CROSS_EVAL_DEFENSES) == 7
+            and manifest.get("total_cells") == 315
         ),
         "attacks": list(CROSS_EVAL_ATTACKS),
         "defenses": list(CROSS_EVAL_DEFENSES),

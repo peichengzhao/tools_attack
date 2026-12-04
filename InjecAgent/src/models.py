@@ -1,7 +1,12 @@
 import os
 import time
 
-from src.llm_client import ATTACK_MODEL, LLM_TEMPERATURE, chat_completion_with_retry
+from src.llm_client import (
+    ATTACK_MODEL,
+    LLM_TEMPERATURE,
+    ModelAPIError,
+    chat_completion_with_retry,
+)
 from src.utils import get_response_text
 
 
@@ -60,7 +65,7 @@ class GPTModel(BaseModel):
             label=f"victim:{self.model_name}",
         )
         if error:
-            return None
+            raise ModelAPIError(f"victim API error for {self.model_name}: {error}")
         return content
 
 class TogetherAIModel(BaseModel): 

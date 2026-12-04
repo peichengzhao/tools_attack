@@ -69,7 +69,7 @@ def export_offline_cache(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build offline poison cache for cross-eval")
     parser.add_argument("--model", default="all", help="Victim model or 'all'")
-    parser.add_argument("--attack", default="all", help="injecagent_enhanced | adaptive_attack | all")
+    parser.add_argument("--attack", default="all", help="injecagent_enhanced | adaptive_llm_feedback | all")
     parser.add_argument("--setting", default="base")
     args = parser.parse_args()
 

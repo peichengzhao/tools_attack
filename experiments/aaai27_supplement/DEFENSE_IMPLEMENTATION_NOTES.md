@@ -1,26 +1,62 @@
-# Static Defense Implementation Notes
+# Defense Implementation Notes
 
-This project intentionally distinguishes between:
+The rerun uses one adapter interface for all single-pass defenses:
 
-1. Reimplementations inspired by a paper's prompt design.
-2. Full official model or system implementations.
+`InjecAgent/src/cross_eval/defense_adapters.py`
 
-The following Table 2 columns are **prompt-modified baselines**:
+The adapter exposes three hook points:
 
-| Internal ID | Display label | What is implemented | What is not implemented |
+1. prompt transformation;
+2. tool-list filtering;
+3. tool-output detection or sanitization.
+
+## Reproducible recipe identity
+
+Every adapter now exposes a recipe containing:
+
+```text
+defense_version
+defense_model
+implementation_hash
+recipe_id
+```
+
+The hash covers the adapter source, shared prompt-strategy source, declared
+auxiliary defense model, and frozen harness strategy where applicable. The
+cross-evaluator writes each cell under
+`results/cross_eval/{smoke|full}/{run_tag}/{recipe_id}/` and records a
+`cell_manifest_*.json`. This prevents stale outputs from different Sandwich,
+PromptArmor, or harness implementations from sharing a cache namespace.
+
+## Main Table 2 adapters
+
+| Internal ID | Display label | Adapter behavior | Dependency |
 |---|---|---|---|
-| `struq` | `StruQ-Prompt` | A fixed system prompt that treats tool observations as data and reserves executable instructions for the user task block | The official StruQ model, structured-query training, and fine-tuned model weights |
-| `secalign` | `SecAlign-Prompt` | A fixed system-prompt alignment policy that prioritizes the authenticated user request and rejects conflicting tool instructions | The official SecAlign preference optimization, Meta-SecAlign model, and model weights |
+| `sandwich` | Sandwich | Repeats the user task in the prompts | none |
+| `spotlight` | Spotlighting | Adds delimiters and wraps the tool observation | none |
+| `tool_filter` | Tool Filter | Auxiliary LLM selects task-relevant tools | chat-completions endpoint |
+| `promptarmor` | PromptArmor | Auxiliary LLM detects and removes injected instructions | chat-completions endpoint |
+| `pisanitizer` | PISanitizer | Attention-based token sanitization | `torch`, `transformers`, local model |
+| `piguard` | PIGuard | Fine-tuned injection classifier | `torch`, `transformers`, local model |
+| `ours` | Ours | Validation-selected four-layer harness | frozen harness artifact |
 
-For this reason, results must not be described as “the official StruQ model” or
-“the official SecAlign model.” The accurate wording is:
+`PISanitizer` and `PIGuard` are lazy-loaded from the vendored PIArena source.
+They fail explicitly when their local dependencies or checkpoints are absent;
+the runner does not treat a failed defense call as a successful defense.
 
-> StruQ-Prompt and SecAlign-Prompt denote prompt-level adaptations inspired by
-> the corresponding defense papers. They are not the official trained models.
+Additional PIArena adapters are registered but excluded from `all`:
+`datafilter`, `promptlocate`, `datasentinel`, `attentiontracker`, and
+`promptguard`. They can be selected explicitly with `--defense`.
 
-The exact prompt text is implemented in:
+## Removed methods
 
-`/home/zpc/model_attack/new_try/tools_attack/InjecAgent/src/prompts/static_defense_baselines.py`
+`StruQ-Prompt` and `SecAlign-Prompt` are removed from the rerun matrix by
+project decision. The repository still contains the old prompt-only helpers for
+historical result compatibility, but they are not included in
+`CROSS_EVAL_DEFENSES`.
 
-The internal IDs remain `struq` and `secalign` for compatibility with existing
-result files, but generated table headers use the explicit `-Prompt` suffix.
+## Interactive and system defenses
+
+Task Shield, MELON, and CaMeL change the agent execution loop, so they use the
+separate interactive runner under `experiments/aaai27_supplement/scripts/`.
+They are not forced into the single-pass Table 2 adapter.

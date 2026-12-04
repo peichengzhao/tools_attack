@@ -387,7 +387,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--harness-candidates", type=int, default=8)
     parser.add_argument(
         "--clean-models",
-        default="gpt-5.5,deepseek-v4-flash,glm-5.1",
+        default="deepseek-v4.1-flash-1017,qwen3.5-27b,glm-5.3-flash",
     )
     parser.add_argument(
         "--clean-benchmarks",

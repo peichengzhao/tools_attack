@@ -168,7 +168,11 @@ def main() -> int:
     todo = []
     for item in data:
         case_id = make_case_id(item)
-        if case_id not in cached or cached[case_id].get("output") is None:
+        if (
+            case_id not in cached
+            or not isinstance(cached[case_id].get("output"), str)
+            or not cached[case_id]["output"].strip()
+        ):
             todo.append(item)
 
     model_class = MODELS["GPT"](params)

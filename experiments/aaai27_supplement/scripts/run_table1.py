@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the paper Table 1 attack comparison (no added defense, 211 test cases)."""
+"""Run the paper Table 1 attack comparison (no defense; split per attack coverage)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from paper_table_common import (  # noqa: E402
     TABLE1_MODELS,
     attack_blockers,
     cross_eval_command,
+    default_run_tag,
     run_command,
 )
 
@@ -31,6 +32,7 @@ def main() -> int:
         help="Still launch ChatInject or Adaptive cells when their inputs are absent.",
     )
     parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--run-tag", default=default_run_tag("table1"))
     args = parser.parse_args()
 
     models = [item.strip() for item in args.models.split(",") if item.strip()]
@@ -53,6 +55,7 @@ def main() -> int:
                     attack=attack,
                     limit=args.limit,
                     use_cache=not args.no_cache,
+                    run_tag=args.run_tag,
                 ),
                 cwd=INJECAGENT_ROOT,
                 dry_run=args.dry_run,

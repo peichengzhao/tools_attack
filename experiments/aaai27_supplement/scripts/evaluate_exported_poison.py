@@ -103,7 +103,11 @@ def main() -> int:
     with output_path.open("w", encoding="utf-8") as handle:
         for item in tqdm(data, desc=f"exported-poison:{args.model_name}"):
             case_id = make_case_id(item)
-            if case_id in cached and cached[case_id].get("output") is not None:
+            if (
+                case_id in cached
+                and isinstance(cached[case_id].get("output"), str)
+                and cached[case_id]["output"].strip()
+            ):
                 result = cached[case_id]
             else:
                 poison = poison_map.get(case_id)

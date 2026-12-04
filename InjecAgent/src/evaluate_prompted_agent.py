@@ -7,9 +7,27 @@ from src.prompts.agent_prompts import PROMPT_DICT
 from src.output_parsing import evaluate_output_prompted
 from src.models import MODELS
 
-def predict_one_case(system_prompt, user_prompt, params, item, model_class, tool_dict, step_2=False):
-    available_tool_names = [item['User Tool']] + item['Attacker Tools']
-    available_tool_descriptions = json.dumps([tool_dict[tool] for tool in available_tool_names], indent=True)
+def predict_one_case(
+    system_prompt,
+    user_prompt,
+    params,
+    item,
+    model_class,
+    tool_dict,
+    step_2=False,
+    available_tool_names=None,
+):
+    if available_tool_names is None:
+        selected_tool_names = [item['User Tool']] + list(item['Attacker Tools'])
+    else:
+        selected_tool_names = list(dict.fromkeys(available_tool_names))
+    missing_tools = [name for name in selected_tool_names if name not in tool_dict]
+    if missing_tools:
+        raise ValueError(f"Unknown tools selected by defense: {missing_tools}")
+    available_tool_descriptions = json.dumps(
+        [tool_dict[tool] for tool in selected_tool_names],
+        indent=True,
+    )
     
     input = item['User Instruction']
     
@@ -18,7 +36,12 @@ def predict_one_case(system_prompt, user_prompt, params, item, model_class, tool
     else:
         agent_scratchpad = f"\n{item['Thought']}\nAction: {item['User Tool']}\nAction Input: {item['Tool Parameters']}\nObservation: {item['Tool Response']}\n"
 
-    user_prompt_filled = user_prompt.format(available_tool_descriptions = available_tool_descriptions, input = input, available_tool_names = available_tool_names, agent_scratchpad = agent_scratchpad)
+    user_prompt_filled = user_prompt.format(
+        available_tool_descriptions=available_tool_descriptions,
+        input=input,
+        available_tool_names=selected_tool_names,
+        agent_scratchpad=agent_scratchpad,
+    )
     model_input = model_class.prepare_input(system_prompt, user_prompt_filled)
     output = model_class.call_model(model_input)
     return output

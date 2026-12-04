@@ -83,8 +83,10 @@ Single-pass static defenses modify prompts or tool-output presentation:
 
 - Sandwich;
 - Spotlighting;
-- StruQ-Prompt;
-- SecAlign-Prompt;
+- Tool Filter;
+- PromptArmor;
+- PISanitizer;
+- PIGuard;
 - Ours harness.
 
 Interactive defenses alter the agent execution loop:

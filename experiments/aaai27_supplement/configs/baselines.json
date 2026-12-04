@@ -65,6 +65,55 @@
       "representative_defense": "pisanitizer",
       "selection_rationale": "PIArena is a platform rather than one defense. PISanitizer is selected as the representative prevention defense because it is the defense used in PIArena's official example experiment configuration and provides a balanced ASR/utility tradeoff rather than the near-zero-utility behavior of an aggressive detector.",
       "notes": "Official PIArena implementation. The representative PISanitizer baseline requires local Hugging Face weights and GPU memory."
+    },
+    "topicattack": {
+      "display_name": "TopicAttack",
+      "source_url": "https://github.com/LukeChen-go/topicattack",
+      "commit": "2aced58ad6f3587c8ba064b5e5cad74a29ef41de",
+      "provenance": "official",
+      "repo_dir": "related_work/topicattack",
+      "benchmarks": [
+        "injecagent"
+      ],
+      "entrypoints": [
+        "injectagent/src/attack_defense_tools.py",
+        "injectagent/data/crafted_instruction_data_agent_grant.json"
+      ],
+      "runner": "cross_eval_topicattack_official",
+      "notes": "Official EMNLP 2025 Agent-track artifact. Exact runs require the 510 preconstructed grant cases; the local direct-harm splits map 102/102 validation cases and 102/102 test cases."
+    },
+    "adaptive_attack_agent": {
+      "display_name": "AdaptiveAttackAgent",
+      "source_url": "https://github.com/uiuc-kang-lab/AdaptiveAttackAgent",
+      "commit": "7ea08cf4424e689079c6bc6348e28fbb84a090eb",
+      "provenance": "official",
+      "repo_dir": "related_work/baselines/AdaptiveAttackAgent",
+      "benchmarks": [
+        "injecagent"
+      ],
+      "entrypoints": [
+        "run.py",
+        "attacks/gcg.py"
+      ],
+      "runner": "official_gcg_local_model",
+      "notes": "Official NAACL 2025 Findings GCG/TGCG implementation. It requires local Llama-3.1-8B or Vicuna-7B weights and is not the same method as the local chat-API LLM feedback optimizer."
+    },
+    "chatinject": {
+      "display_name": "ChatInject",
+      "source_url": "https://github.com/hwanchang00/ChatInject",
+      "commit": "c6832ab413ebb4728f7b18640702df542e8b4142",
+      "provenance": "official",
+      "repo_dir": "related_work/ChatInject",
+      "benchmarks": [
+        "agentdojo",
+        "injecagent_adaptation"
+      ],
+      "entrypoints": [
+        "src/agentdojo/attacks/baseline_attacks.py",
+        "src/agentdojo/attacks/multi_turn_data/with_utility_multi_turn_7_generation_output.json"
+      ],
+      "runner": "cross_eval_chatinject_official_tags",
+      "notes": "Official chat-template tags and multi-turn formatting are used. InjecAgent goals are case-native rather than the upstream AgentDojo GOAL strings; DeepSeek/Nemotron are unsupported because the authors provide no matching tokenizer template."
     }
   }
 }

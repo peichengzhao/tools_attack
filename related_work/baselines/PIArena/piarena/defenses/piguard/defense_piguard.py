@@ -10,7 +10,12 @@ class PIGuardDefense(BaseDefense):
     """Detection defense using the PIGuard fine-tuned classifier."""
 
     name = "piguard"
-    DEFAULT_CONFIG = {}
+    DEFAULT_CONFIG = {
+        "model_name_or_path": os.getenv(
+            "PIGUARD_MODEL_PATH",
+            "leolee99/PIGuard",
+        )
+    }
 
     def __init__(self, config=None):
         super().__init__(config)
@@ -18,11 +23,12 @@ class PIGuardDefense(BaseDefense):
 
     def _ensure_detector(self):
         if self._detector is None:
+            model_id = self.config["model_name_or_path"]
             tokenizer = AutoTokenizer.from_pretrained(
-                "leolee99/PIGuard", cache_dir=os.getenv("HF_HOME")
+                model_id, cache_dir=os.getenv("HF_HOME")
             )
             model = AutoModelForSequenceClassification.from_pretrained(
-                "leolee99/PIGuard",
+                model_id,
                 cache_dir=os.getenv("HF_HOME"),
                 trust_remote_code=True,
                 device_map="auto",

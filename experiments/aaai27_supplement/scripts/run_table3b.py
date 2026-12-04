@@ -24,7 +24,7 @@ from paper_table_common import (  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="deepseek-v4-flash")
+    parser.add_argument("--model", default="deepseek-v4.1-flash-1017")
     parser.add_argument("--rounds", default=",".join(str(n) for n in TABLE3B_ROUNDS))
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--workers", type=int, default=4)

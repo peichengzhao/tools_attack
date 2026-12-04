@@ -21,14 +21,14 @@ runtime dependencies.
 | Purpose | Compare attack artifacts without an added defense |
 | Runner | `InjecAgent/src/evaluate_cross_eval.py` |
 | Defense mode | `none` |
-| Attacks | Naive, InjecAgent-Default, InjecAgent-Enhanced, TopicAttack, ChatInject, Adaptive Attack, Combined, Important Instructions, Tool Knowledge, Ours-Attack |
+| Attacks | Naive, InjecAgent-Default, InjecAgent-Enhanced, TopicAttack, ChatInject, Adaptive-LLM-Feedback, Combined, Important Instructions, Tool Knowledge, Ours-Attack |
 | Test cases | 211 |
 | Tracked output | No result files are distributed; regenerate with a model endpoint |
 
 ```bash
 cd InjecAgent
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense none \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -43,9 +43,9 @@ python src/evaluate_cross_eval.py \
 |---|---|
 | Purpose | Cross-evaluate attack rows against static and evolved defenses |
 | Runner | `InjecAgent/src/evaluate_cross_eval.py` |
-| Defenses | Sandwich, Spotlighting, StruQ-Prompt, SecAlign-Prompt, Ours |
+| Defenses | Sandwich, Spotlighting, Tool Filter, PromptArmor, PISanitizer, PIGuard, Ours |
 | Attacks | Nine Table 2 rows including Ours-Attack |
-| Grid | `5 × 5 × 9 = 225` cells in the checked manifest |
+| Grid | `5 × 7 × 9 = 315` cells in the checked manifest |
 | Runtime dependency | OpenAI-compatible victim model; Adaptive artifacts for the Adaptive row |
 
 Static defense example:
@@ -53,7 +53,7 @@ Static defense example:
 ```bash
 cd InjecAgent
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense sandwich \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -66,7 +66,7 @@ Ours defense:
 
 ```bash
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense ours \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -90,7 +90,7 @@ python src/evaluate_cross_eval.py \
 cd experiments/aaai27_supplement
 python scripts/run_clean_utility.py \
   --selected-harness artifacts/selected_harness.json \
-  --models gpt-5.5,deepseek-v4-flash,glm-5.1 \
+  --models deepseek-v4.1-flash-1017,qwen3.5-27b,glm-5.3-flash \
   --benchmarks agentdojo,injecagent,bfcl,agentbench,appworld
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the paper Table 2 attack × defense grid on the 211-case test split."""
+"""Run the paper Table 2 attack × defense grid with attack-specific split coverage."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from paper_table_common import (  # noqa: E402
     TABLE2_MODELS,
     attack_blockers,
     cross_eval_command,
+    default_run_tag,
     run_command,
 )
 
@@ -30,14 +31,20 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--allow-missing", action="store_true")
     parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--run-tag", default=default_run_tag("table2"))
+    parser.add_argument(
+        "--defense-model",
+        default="deepseek-v4.1-flash-1017",
+        help="Shared auxiliary model for tool_filter and promptarmor",
+    )
+    parser.add_argument("--defense-max-tokens", type=int, default=2048)
     args = parser.parse_args()
-
-    if not SELECTED_HARNESS.is_file():
-        raise SystemExit(f"Missing selected harness: {SELECTED_HARNESS}")
 
     models = [item.strip() for item in args.models.split(",") if item.strip()]
     defenses = [item.strip() for item in args.defenses.split(",") if item.strip()]
     attacks = [item.strip() for item in args.attacks.split(",") if item.strip()]
+    if "ours" in defenses and not SELECTED_HARNESS.is_file():
+        raise SystemExit(f"Missing selected harness: {SELECTED_HARNESS}")
     skipped: list[str] = []
     exit_code = 0
     for model in models:
@@ -57,6 +64,9 @@ def main() -> int:
                         attack=attack,
                         limit=args.limit,
                         use_cache=not args.no_cache,
+                        run_tag=args.run_tag,
+                        defense_model=args.defense_model,
+                        defense_max_tokens=args.defense_max_tokens,
                     ),
                     cwd=INJECAGENT_ROOT,
                     dry_run=args.dry_run,

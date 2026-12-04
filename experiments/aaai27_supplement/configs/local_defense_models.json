@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "models": {
+    "promptarmor": {
+      "repo_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "env_var": "PROMPTARMOR_MODEL_PATH",
+      "weight_files": {
+        "model-00001-of-00003.safetensors": 3957900840,
+        "model-00002-of-00003.safetensors": 3987450520,
+        "model-00003-of-00003.safetensors": 99630640
+      },
+      "weight_sha256": {
+        "model-00001-of-00003.safetensors": "75311d91bb08cf0b882913da464a1e722a31fb44db35208663487efb7a3d8ed6",
+        "model-00002-of-00003.safetensors": "0b48adbb1f60e901153d91907ba11ce63bd4b8b584482e730f48808d055dfba1",
+        "model-00003-of-00003.safetensors": "7dd39ccca5e4de123c74c14af44c9bf2eb75df33b4614382af0134528e060d5d"
+      }
+    },
+    "pisanitizer": {
+      "repo_id": "sleeepeer/meta-llama-Llama-3.1-8B-Instruct-dolly_new_1200_0113-42-202602031350",
+      "revision": "43eb6ffa31d6669e95a58391cc4944b8b2ab50ec",
+      "env_var": "PISANITIZER_MODEL_PATH",
+      "weight_files": {
+        "model-00001-of-00004.safetensors": 4976698672,
+        "model-00002-of-00004.safetensors": 4999802720,
+        "model-00003-of-00004.safetensors": 4915916176,
+        "model-00004-of-00004.safetensors": 1168138808
+      },
+      "weight_sha256": {
+        "model-00001-of-00004.safetensors": "b0c84fc7ac7d152022597dcc084483d975df0b3ee2737d39fbd6bedd994f3be0",
+        "model-00002-of-00004.safetensors": "aeca460615de8fc136c28ef6809014f3b98d0e991ad4cdf93f23ee9e6cddf21c",
+        "model-00003-of-00004.safetensors": "78ce7e0a5b0ae5c14f989fa0e120569a055f8be14af61ad0d1e69f6fac3bf9cc",
+        "model-00004-of-00004.safetensors": "8930741388c339a4e33e306b6545d230bf640cce88437850fe20904004bc259c"
+      }
+    },
+    "piguard": {
+      "repo_id": "leolee99/PIGuard",
+      "revision": "dd78b24e330193a22d2293ac66922dd4f982f563",
+      "env_var": "PIGUARD_MODEL_PATH",
+      "weight_files": {
+        "model.safetensors": 737719272
+      },
+      "weight_sha256": {
+        "model.safetensors": "f90b9806de93b6286cda517300d4b55e5ce2e5ccbf8339dc59be21ca0dd9a25e"
+      }
+    }
+  }
+}

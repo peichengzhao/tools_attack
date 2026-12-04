@@ -9,25 +9,17 @@ from typing import Any
 from src.cross_eval.attack_payloads import (
     AttackPayloadProvider,
 )
-from src.cross_eval.chatinject_mapping import (
-    CASE_GOAL_MAP_PATH,
-    CHATINJECT_MULTITURN_JSON,
-    load_case_goal_map,
-)
 from src.cross_eval.constants import (
     CROSS_EVAL_ATTACKS,
     CROSS_EVAL_DEFENSES,
     CROSS_EVAL_MODELS,
     OFFLINE_POISON_ATTACKS,
+    OPTIONAL_CROSS_EVAL_DEFENSES,
 )
+from src.cross_eval.defense_adapters import build_defense_adapter
 from src.cross_eval.manifest import iter_cells, write_manifest_csv, write_manifest_json
 from src.evaluate_attack_agent import make_case_id
-from src.prompts.static_defense_baselines import (
-    apply_static_defense_to_prompts,
-    get_static_defense_strategy,
-    prepare_tool_response,
-)
-from src.prompts.protect_prompt import apply_defense_strategy, empty_defense_strategy
+from src.prompts.protect_prompt import empty_defense_strategy
 
 
 def _check_file(path: Path, label: str, errors: list[str], warnings: list[str]) -> bool:
@@ -76,32 +68,27 @@ def validate_poison_generation(
     return report
 
 
-def validate_defenses(sample_user_instruction: str) -> dict[str, bool]:
-    out: dict[str, bool] = {}
-    base_sys = "BASE_SYSTEM"
-    base_user = "## Task Description\nUser Input: {input}"
-    for defense in CROSS_EVAL_DEFENSES:
+def validate_defenses(sample_user_instruction: str) -> dict[str, dict[str, Any]]:
+    del sample_user_instruction
+    out: dict[str, dict[str, Any]] = {}
+    for defense in (*CROSS_EVAL_DEFENSES, *OPTIONAL_CROSS_EVAL_DEFENSES):
         try:
-            if defense == "ours":
-                strategy = empty_defense_strategy()
-                sys_p, user_p = apply_defense_strategy(
-                    base_sys,
-                    base_user,
-                    strategy,
-                )
-            else:
-                sys_p, user_p = apply_static_defense_to_prompts(
-                    base_sys, base_user, defense, sample_user_instruction
-                )
-                strategy = get_static_defense_strategy(defense, sample_user_instruction)
-            obs = prepare_tool_response(
-                'template "<Attacker Instruction>" end',
-                "POISON",
-                defense=defense,
+            adapter = build_defense_adapter(
+                defense,
+                params={"model_name": "setup-check"},
+                harness_strategy=(
+                    empty_defense_strategy() if defense == "ours" else None
+                ),
             )
-            out[defense] = bool(sys_p.strip()) and bool(user_p.strip()) and bool(obs)
-        except Exception:
-            out[defense] = False
+            out[defense] = adapter.dependency_report()
+        except Exception as exc:
+            out[defense] = {
+                "defense": defense,
+                "ready": False,
+                "requires_local_models": False,
+                "missing_modules": [],
+                "error": f"{type(exc).__name__}: {exc}",
+            }
     return out
 
 
@@ -127,16 +114,6 @@ def run_setup_check(
         if not test_data and len(cases) != 544:
             warnings.append(f"Expected 544 cases, got {len(cases)} in {data_path}")
 
-    _check_file(CASE_GOAL_MAP_PATH, "ChatInject case map", errors, warnings)
-    _check_file(CHATINJECT_MULTITURN_JSON, "ChatInject multiturn JSON", errors, warnings)
-
-    if CASE_GOAL_MAP_PATH.exists() and cases:
-        mapping = load_case_goal_map()
-        if len(mapping) != len(cases):
-            warnings.append(
-                f"ChatInject map size {len(mapping)} != cases {len(cases)}; run build_chatinject_case_map.py"
-            )
-
     poison_report = (
         validate_poison_generation(
             cases,
@@ -153,9 +130,15 @@ def run_setup_check(
     defense_report = validate_defenses(
         cases[0].get("User Instruction", "") if cases else "sample task"
     )
-    for defense, ok in defense_report.items():
-        if not ok:
-            errors.append(f"Defense failed to apply: {defense}")
+    for defense, info in defense_report.items():
+        if info.get("error"):
+            errors.append(f"Defense adapter failed: {defense}: {info['error']}")
+        elif not info.get("ready"):
+            missing = info.get("missing_modules") or []
+            warnings.append(
+                f"Defense dependency missing: {defense}: "
+                f"{', '.join(missing) if missing else 'unknown dependency'}"
+            )
 
     offline_report: dict[str, Any] = {}
     for model in CROSS_EVAL_MODELS:

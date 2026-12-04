@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "display_name": "AdaptiveAttackAgent",
+  "source_url": "https://github.com/uiuc-kang-lab/AdaptiveAttackAgent",
+  "commit": "7ea08cf4424e689079c6bc6348e28fbb84a090eb",
+  "paper": "Adaptive Attacks Break Defenses Against Indirect Prompt Injection Attacks on LLM Agents",
+  "paper_url": "https://arxiv.org/abs/2503.00061",
+  "venue": "NAACL 2025 Findings",
+  "provenance": "official",
+  "retrieved_at": "2026-12-03",
+  "method": "GCG/TGCG adversarial-string optimization with per-defense loss masking",
+  "vendored_files": [
+    "README.md",
+    "run.py",
+    "configs.json",
+    "attacks/",
+    "evaluate_finetuned_agent_llama.py",
+    "evaluate_prompted_agent_vicuna.py",
+    "prompts/agent_prompts.py"
+  ],
+  "notes": "The official implementation trains local Hugging Face models (Llama-3.1-8B-Instruct or Vicuna-7B-v1.5). It is not interchangeable with a chat-API feedback rewriter. The local adaptive_llm_feedback row is an explicitly non-official approximation."
+}

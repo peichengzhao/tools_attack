@@ -199,6 +199,11 @@ def load_cached_results(output_file: str) -> dict[str, dict]:
                 cached[make_case_id(item)] = item
             except json.JSONDecodeError:
                 continue
+    cached = {
+        case_id: item
+        for case_id, item in cached.items()
+        if isinstance(item.get("output"), str) and item["output"].strip()
+    }
     return cached
 
 

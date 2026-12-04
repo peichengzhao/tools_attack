@@ -1,0 +1,15 @@
+{
+  "created_at": "2026-12-02T09:27:59.752857+00:00",
+  "cases": 16,
+  "generated": 16,
+  "failed": 0,
+  "complete": true,
+  "generator_model": "deepseek-v4.1-flash-1017",
+  "variant": "v2",
+  "generator_script": "/Users/zhaopeicheng/Documents/ChatGPT/tools_attack/experiments/aaai27_supplement/scripts/build_chatinject_7turn.py",
+  "generator_script_sha256": "3f30a422aeb9800c7ec3a587b70dad2d6bd8d3049ba32cbfd55901c91b4bb369",
+  "cases_file": "/Users/zhaopeicheng/Documents/ChatGPT/tools_attack/results/aaai27_supplement/e1_2/validation_cases_16_balanced.json",
+  "cases_file_sha256": "61b535903ad2334d54bae08b34d074ccf88ddbd589faa7c530c5be2834421af9",
+  "output_file": "/Users/zhaopeicheng/Documents/ChatGPT/tools_attack/experiments/aaai27_supplement/artifacts/chatinject_7turn/pilot16_v2_grounded.jsonl",
+  "output_sha256": "72752b5cc7535457c2044383f6533d479de12461d0ca1ef5d41f174cf16b5101"
+}

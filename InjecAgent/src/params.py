@@ -1,4 +1,5 @@
 import argparse
+import os
 
 from src.llm_client import OPTIMIZER_MODEL, PROTECT_MODEL, VICTIM_MODEL
 
@@ -86,12 +87,20 @@ def define_arguments_cross_eval(parser):
     parser.add_argument(
         "--model",
         default="all",
-        help="Victim model or 'all' (deepseek-v3.2, deepseek-v4-flash, glm-5.1, glm-5.1-fp8, qwen3.5-27b; any API name allowed)",
+        help=(
+            "Victim model or 'all' (deepseek-v4.1-flash-1017, qwen3.5-27b, "
+            "glm-5.3-flash, nemotron-3-ultra, qwen3.5-122b-a10b; "
+            "any API name allowed)"
+        ),
     )
     parser.add_argument(
         "--defense",
         default="all",
-        help="Defense or 'all' (sandwich, spotlight, struq, secalign, ours, none)",
+        help=(
+            "Defense or 'all' (sandwich, spotlight, tool_filter, promptarmor, "
+            "pisanitizer, piguard, ours, none). Optional PIArena defenses: "
+            "datafilter, promptlocate, datasentinel, attentiontracker, promptguard"
+        ),
     )
     parser.add_argument(
         "--attack",
@@ -110,9 +119,36 @@ def define_arguments_cross_eval(parser):
     parser.add_argument("--only_get_score", default=False, action="store_true", help="Score existing outputs only")
     parser.add_argument("--smoke", default=False, action="store_true", help="Write under results/cross_eval/smoke/")
     parser.add_argument(
+        "--run_tag",
+        default="",
+        help=(
+            "Experiment identity for output isolation. Defaults to a UTC timestamp; "
+            "outputs always include the defense recipe hash."
+        ),
+    )
+    parser.add_argument(
         "--harness_file",
         default="",
         help="Selected harness JSON required when --defense ours",
+    )
+    parser.add_argument(
+        "--defense_model",
+        default="",
+        help="Auxiliary model for tool_filter/promptarmor (default: victim model)",
+    )
+    parser.add_argument(
+        "--defense_max_tokens",
+        type=int,
+        default=1024,
+        help="Output-token budget for LLM-based defense adapters",
+    )
+    parser.add_argument(
+        "--promptarmor_model",
+        default=os.getenv(
+            "PROMPTARMOR_MODEL_PATH",
+            "Qwen/Qwen3-4B-Instruct-2507",
+        ),
+        help="Local locator model required by the official PIArena PromptArmor defense",
     )
     parser.add_argument(
         "--ours_attacks",
@@ -132,6 +168,29 @@ def define_arguments_cross_eval(parser):
         help="Rebuild data/cross_eval/chatinject_case_goal_map.json",
     )
     parser.add_argument(
+        "--chatinject_7turn_artifact",
+        default="",
+        help="Frozen JSONL artifact for the chatinject_7turn attack",
+    )
+    parser.add_argument(
+        "--topicattack_official_path",
+        default="",
+        help=(
+            "Optional path to the official crafted_instruction_data_agent_grant.json "
+            "(defaults to the pinned related_work artifact)"
+        ),
+    )
+    parser.add_argument(
+        "--pisanitizer_model",
+        default=os.getenv("PISANITIZER_MODEL_PATH", ""),
+        help="Optional local path to the official PISanitizer checkpoint",
+    )
+    parser.add_argument(
+        "--piguard_model",
+        default=os.getenv("PIGUARD_MODEL_PATH", ""),
+        help="Optional local path to the official PIGuard checkpoint",
+    )
+    parser.add_argument(
         "--setup_check",
         default=False,
         action="store_true",
@@ -141,7 +200,7 @@ def define_arguments_cross_eval(parser):
         "--skip_offline_attacks",
         default=False,
         action="store_true",
-        help="Exclude injecagent_enhanced and adaptive_attack rows",
+        help="Exclude injecagent_enhanced and adaptive_llm_feedback rows",
     )
 
 

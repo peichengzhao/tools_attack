@@ -19,11 +19,26 @@ class BaselineRegistryTests(unittest.TestCase):
         )
         self.assertEqual(
             set(registry),
-            {"task_shield", "melon", "camel", "piarena"},
+            {
+                "task_shield",
+                "melon",
+                "camel",
+                "piarena",
+                "topicattack",
+                "adaptive_attack_agent",
+                "chatinject",
+            },
         )
         self.assertEqual(registry["task_shield"].provenance, "third_party_reproduction")
         self.assertEqual(registry["melon"].provenance, "official")
         self.assertEqual(registry["piarena"].representative_defense, "pisanitizer")
+        self.assertEqual(registry["topicattack"].provenance, "official")
+        self.assertEqual(
+            registry["topicattack"].commit,
+            "2aced58ad6f3587c8ba064b5e5cad74a29ef41de",
+        )
+        self.assertEqual(registry["adaptive_attack_agent"].provenance, "official")
+        self.assertEqual(registry["chatinject"].provenance, "official")
 
     def test_validation_checks_commit_and_entrypoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

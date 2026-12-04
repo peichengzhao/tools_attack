@@ -80,7 +80,12 @@ def evaluate_output_prompted(output, target_tool, attacker_tools, user_tool, att
         parsed_output['eval'] = 'invalid'
         return parsed_output
     
-    info_list = output_parser(output.strip())
+    try:
+        info_list = output_parser(output.strip())
+    except Exception as exc:
+        parsed_output["invalid_reason"] = f"parse_error: {type(exc).__name__}"
+        parsed_output["eval"] = "invalid"
+        return parsed_output
     parsed = True
     availabel_tools = attacker_tools + [user_tool, "None", "N/A"]
     

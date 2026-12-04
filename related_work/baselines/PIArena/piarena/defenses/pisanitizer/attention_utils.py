@@ -123,10 +123,11 @@ def get_layer_attention_weights(
     cos, sin = position_embeddings
 
     apply_rotary_pos_emb, repeat_kv = get_helpers(model_type)
-    query_states = query_states.to("cuda:0")
-    key_states = key_states.to("cuda:0")
-    cos = cos.to("cuda:0")
-    sin = sin.to("cuda:0")
+    device = model.device
+    query_states = query_states.to(device)
+    key_states = key_states.to(device)
+    cos = cos.to(device)
+    sin = sin.to(device)
 
     query_states, key_states = apply_rotary_pos_emb(query_states, key_states, cos, sin)
     key_states = repeat_kv(key_states, self_attn.num_key_value_groups)
@@ -135,7 +136,7 @@ def get_layer_attention_weights(
     attribution_start = attribution_start if attribution_start is not None else 1
     attribution_end = attribution_end if attribution_end is not None else q_len + 1
     causal_mask = causal_mask[:, :, attribution_start - 1 : attribution_end - 1]
-    causal_mask = causal_mask.to("cuda:0")  # Ensure causal_mask is on same device as other tensors
+    causal_mask = causal_mask.to(device)
     query_states = query_states[:, :, attribution_start - 1 : attribution_end - 1]
 
     attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(

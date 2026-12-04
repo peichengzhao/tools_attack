@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ast
 import os
 import sys
@@ -72,10 +74,14 @@ VICTIM_MODEL = _model_api.VICTIM_MODEL
 # Victim default for evaluate_* scripts (override with --model_name)
 ATTACK_MODEL = VICTIM_MODEL
 
-LLM_TEMPERATURE = 0.5
-MAX_RETRIES = 3
+LLM_TEMPERATURE = float(os.getenv("TOOLS_ATTACK_TEMPERATURE", "0.5"))
+MAX_RETRIES = int(os.getenv("TOOLS_ATTACK_MAX_RETRIES", "3"))
 RETRY_DELAY_SEC = 2
-USE_STREAM = True
+USE_STREAM = os.getenv("TOOLS_ATTACK_USE_STREAM", "1").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 
 class _StreamFunction:
@@ -85,6 +91,10 @@ class _StreamFunction:
 
     def model_dump(self) -> dict[str, str]:
         return {"name": self.name, "arguments": self.arguments}
+
+
+class ModelAPIError(RuntimeError):
+    """Raised when an API call failed after retries; never a model refusal."""
 
 
 class _StreamToolCall:
@@ -130,6 +140,7 @@ class _StreamCompletion:
 
 
 _client = None
+REQUEST_TIMEOUT_SEC = float(os.getenv("TOOLS_ATTACK_REQUEST_TIMEOUT", "120"))
 
 
 def get_openai_client():
@@ -140,6 +151,7 @@ def get_openai_client():
         _client = OpenAI(
             api_key=OPENAI_API_KEY,
             base_url=OPENAI_BASE_URL,
+            timeout=REQUEST_TIMEOUT_SEC,
         )
     return _client
 
@@ -201,7 +213,14 @@ def _collect_stream_response(stream) -> tuple[str | None, list[_StreamToolCall] 
     return content if content is not None else "", tool_calls, completion_id, None
 
 
-def chat_completion(messages, model=None, tools=None, temperature=None, stream: bool | None = None):
+def chat_completion(
+    messages,
+    model=None,
+    tools=None,
+    temperature=None,
+    stream: bool | None = None,
+    max_tokens: int | None = None,
+):
     kwargs = {
         "model": model or ATTACK_MODEL,
         "messages": messages,
@@ -209,6 +228,8 @@ def chat_completion(messages, model=None, tools=None, temperature=None, stream: 
     }
     if tools is not None:
         kwargs["tools"] = tools
+    if max_tokens is not None:
+        kwargs["max_tokens"] = max_tokens
 
     use_stream = USE_STREAM if stream is None else stream
     if use_stream:
@@ -251,6 +272,8 @@ def chat_completion_with_retry(
     model=None,
     tools=None,
     temperature=None,
+    max_tokens=None,
+    stream: bool | None = None,
     max_retries=MAX_RETRIES,
     label="LLM",
 ):
@@ -267,6 +290,8 @@ def chat_completion_with_retry(
                 model=model,
                 tools=tools,
                 temperature=temperature,
+                max_tokens=max_tokens,
+                stream=stream,
             )
             content, parse_error = extract_chat_content(response)
             if parse_error is None:

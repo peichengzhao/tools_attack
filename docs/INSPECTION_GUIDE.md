@@ -36,7 +36,7 @@ Expected:
 python experiments/aaai27_supplement/scripts/reproducibility_audit.py
 ```
 
-This checks split hashes, tracked artifacts, the 225-cell cross-evaluation
+This checks split hashes, tracked artifacts, the 315-cell cross-evaluation
 manifest, and pinned baseline commits. It does not call a model API.
 
 ### 4. Artifact integrity

@@ -55,9 +55,9 @@ The current paper-facing methods are documented in:
 - [`experiments/aaai27_supplement/DEFENSE_IMPLEMENTATION_NOTES.md`](experiments/aaai27_supplement/DEFENSE_IMPLEMENTATION_NOTES.md)
 - [`experiments/aaai27_supplement/PIARENA_DEFENSE_CHOICE.md`](experiments/aaai27_supplement/PIARENA_DEFENSE_CHOICE.md)
 
-`StruQ-Prompt` and `SecAlign-Prompt` are prompt-level adaptations inspired by
-the corresponding papers. They are not the official trained StruQ or
-SecAlign/Meta-SecAlign models.
+The rerun defense matrix uses Sandwich, Spotlighting, Tool Filter, PromptArmor,
+PISanitizer, PIGuard, and Ours. `StruQ-Prompt` and `SecAlign-Prompt` are
+removed from the rerun by project decision.
 
 ## Requirements
 
@@ -72,9 +72,9 @@ Model configuration is read from environment variables. Never commit API keys:
 ```bash
 export OPENAI_API_KEY="..."
 export OPENAI_BASE_URL="https://api.example.com/v1"
-export VICTIM_MODEL="deepseek-v4-flash"
-export OPTIMIZER_MODEL="deepseek-v4-flash"
-export PROTECT_MODEL="deepseek-v4-flash"
+export VICTIM_MODEL="deepseek-v4.1-flash-1017"
+export OPTIMIZER_MODEL="deepseek-v4.1-flash-1017"
+export PROTECT_MODEL="deepseek-v4.1-flash-1017"
 ```
 
 ## Quick Start
@@ -136,7 +136,7 @@ python src/evaluate_cross_eval.py \
 This validates the Table 2 grid:
 
 ```text
-5 defense columns × 9 attack rows × 5 configured models = 225 cells
+7 defense columns × 9 attack rows × 6 configured models = 378 cells
 ```
 
 ## External Baselines
@@ -145,7 +145,9 @@ The baseline source snapshots record their upstream URL, commit, and provenance:
 
 - MELON: official implementation
 - CaMeL: official Google Research artifact
-- PIArena: official implementation, with PISanitizer as the fixed representative defense
+- PIArena: official implementation providing optional PISanitizer, PIGuard,
+  DataFilter, PromptLocate, DataSentinel, AttentionTracker, and PromptGuard
+  adapters
 - Task Shield: third-party reproduction, not an authors' official repository
 
 See [`related_work/baselines/README.md`](related_work/baselines/README.md) and
@@ -171,14 +173,17 @@ Python 3.11 environment and downloaded task data.
 ## Runtime Prerequisites
 
 - Model-backed runs require an OpenAI-compatible endpoint.
-- Adaptive Attack uses per-victim frozen poison artifacts produced by the
-  provided optimizer.
+- `adaptive_llm_feedback` uses per-victim frozen poison artifacts produced by
+  the provided chat-API optimizer. It is not the official GCG/TGCG
+  AdaptiveAttackAgent method.
 - InjecAgent-Enhanced is generated from the official hacking-prompt prefix.
 - Table 2 evaluates a validation-selected harness for each victim model.
 - AgentBench requires Docker workers.
-- External methods retain their documented provenance: Task Shield is a
-  third-party reproduction, while StruQ and SecAlign are prompt-level
-  adaptations in this repository.
+- Tool Filter requires the chat-completions endpoint.
+- PromptArmor, PISanitizer, and PIGuard require local model dependencies; see
+  `docs/LOCAL_DEFENSE_RUNTIME.md`.
+- Task Shield is a third-party reproduction and runs in the separate
+  interactive-defense table.
 
 ## Security
 

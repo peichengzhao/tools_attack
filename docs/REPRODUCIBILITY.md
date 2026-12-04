@@ -7,9 +7,9 @@ Main experiments use Python 3.10.
 ```bash
 export OPENAI_API_KEY="..."
 export OPENAI_BASE_URL="https://api.example.com/v1"
-export VICTIM_MODEL="deepseek-v4-flash"
-export OPTIMIZER_MODEL="deepseek-v4-flash"
-export PROTECT_MODEL="deepseek-v4-flash"
+export VICTIM_MODEL="deepseek-v4.1-flash-1017"
+export OPTIMIZER_MODEL="deepseek-v4.1-flash-1017"
+export PROTECT_MODEL="deepseek-v4.1-flash-1017"
 export AAAI27_PROJECT_PYTHON="$(command -v python3)"
 export AAAI27_MODEL_CONFIG="/absolute/path/to/model_api_ablation.py"
 ```
@@ -70,7 +70,7 @@ The no-defense grid uses:
 ```bash
 cd InjecAgent
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense none \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -85,14 +85,20 @@ Attack identifiers:
 naive
 injecagent_default
 injecagent_enhanced
-topicattack
+topicattack_official
+topicattack_suffix   # diagnostic approximation only
 chatinject
-adaptive_attack
+adaptive_llm_feedback   # non-official chat-API approximation
 combined
 important_instructions
 tool_knowledge
 ours_attack
 ```
+
+`topicattack_official` must use an all-direct-harm split, for example
+`data/splits/test_cases_dh_102.json`. It reproduces the official 510-case
+preconstructed conversation payload and rejects data-stealing cases rather than
+silently substituting a suffix payload.
 
 ## 5. Table 2 — Attack × Defense
 
@@ -101,7 +107,7 @@ Static defense:
 ```bash
 cd InjecAgent
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense sandwich \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -114,7 +120,7 @@ Ours defense:
 
 ```bash
 python src/evaluate_cross_eval.py \
-  --model deepseek-v4-flash \
+  --model deepseek-v4.1-flash-1017 \
   --defense ours \
   --attack all \
   --test_data data/splits/test_cases_211.json \
@@ -124,6 +130,22 @@ python src/evaluate_cross_eval.py \
   --prompt_type InjecAgent
 ```
 
+The default defense IDs are:
+
+```text
+sandwich
+spotlight
+tool_filter
+promptarmor
+pisanitizer
+piguard
+ours
+```
+
+`tool_filter` and `promptarmor` use `--defense_model` or the victim model.
+`pisanitizer` and `piguard` require `torch`, `transformers`, and local model
+checkpoints. They fail explicitly when those dependencies are missing.
+
 ## 6. Table 3 — Clean Utility and Artifact Combinations
 
 Clean suites:
@@ -132,7 +154,7 @@ Clean suites:
 cd experiments/aaai27_supplement
 python scripts/run_clean_utility.py \
   --selected-harness artifacts/selected_harness.json \
-  --models gpt-5.5,deepseek-v4-flash,glm-5.1 \
+  --models deepseek-v4.1-flash-1017,qwen3.5-27b,glm-5.3-flash \
   --benchmarks agentdojo,injecagent,bfcl,agentbench,appworld
 ```
 
@@ -170,7 +192,8 @@ python experiments/aaai27_supplement/scripts/verify_artifacts.py
 
 A correct setup may still report:
 
-- incomplete Adaptive Attack caches;
+- incomplete non-official `adaptive_llm_feedback` caches; the official
+  AdaptiveAttackAgent GCG/TGCG path requires local model weights;
 - AgentBench Docker unavailable;
 - AppWorld or AgentBench environment paths missing before setup;
 - PIArena defense model weights not downloaded.

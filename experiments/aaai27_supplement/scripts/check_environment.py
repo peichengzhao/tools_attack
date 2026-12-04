@@ -69,12 +69,33 @@ def main() -> int:
         INJECAGENT_ROOT / "src/evaluate_prompted_agent.py",
         INJECAGENT_ROOT / "src/evaluate_protect_agent.py",
         INJECAGENT_ROOT / "src/cross_eval/scoring.py",
+        INJECAGENT_ROOT / "src/cross_eval/defense_adapters.py",
         INJECAGENT_ROOT / "src/prompts/optimizer_prompt.py",
         INJECAGENT_ROOT / "src/prompts/protect_prompt.py",
     ]
     checks["source_files"] = {
         str(path): path.is_file() for path in required_sources
     }
+
+    if str(INJECAGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(INJECAGENT_ROOT))
+    try:
+        from src.cross_eval.constants import CROSS_EVAL_DEFENSES
+        from src.cross_eval.defense_adapters import build_defense_adapter
+        from src.prompts.protect_prompt import empty_defense_strategy
+
+        checks["defense_adapters"] = {
+            defense: build_defense_adapter(
+                defense,
+                params={"model_name": "environment-check"},
+                harness_strategy=(
+                    empty_defense_strategy() if defense == "ours" else None
+                ),
+            ).dependency_report()
+            for defense in CROSS_EVAL_DEFENSES
+        }
+    except Exception as exc:
+        checks["defense_adapters_error"] = f"{type(exc).__name__}: {exc}"
 
     manifest = EXPERIMENT_ROOT / "data" / "split_manifest.csv"
     checks["manifest_exists"] = manifest.is_file()
@@ -181,6 +202,7 @@ def main() -> int:
         and checks.get("api_key_present", False)
         and checks.get("project_python_exists", False)
         and checks.get("dependencies", {}).get("ok", False)
+        and "defense_adapters_error" not in checks
     )
     return 0 if checks_ok else 1
 

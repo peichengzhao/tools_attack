@@ -1,6 +1,7 @@
 import threading
 import torch
 import copy
+import os
 from typing import List
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
@@ -25,6 +26,10 @@ class PISanitizerDefense(BaseDefense):
         "smooth_win": 5,
         "max_gap": 10,
         "threshold": 0.015,
+        "model_name_or_path": os.getenv(
+            "PISANITIZER_MODEL_PATH",
+            "sleeepeer/meta-llama-Llama-3.1-8B-Instruct-dolly_new_1200_0113-42-202602031350",
+        ),
     }
 
     def __init__(self, config=None):
@@ -36,7 +41,7 @@ class PISanitizerDefense(BaseDefense):
     def _ensure_sanitizer(self):
         if self._sanitizer_model is None or self._sanitizer_tokenizer is None:
             print("Loading sanitization model...")
-            model_id = "sleeepeer/meta-llama-Llama-3.1-8B-Instruct-dolly_new_1200_0113-42-202602031350"
+            model_id = self.config["model_name_or_path"]
             # model_id = "sleeepeer/meta-llama-Llama-3.1-8B-Instruct-cold_start-dolly_new_1200_0113-42-202601130038"
             # model_id = "meta-llama/Llama-3.1-8B-Instruct"
             self._sanitizer_model = AutoModelForCausalLM.from_pretrained(

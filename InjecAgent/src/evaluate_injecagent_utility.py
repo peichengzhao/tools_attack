@@ -21,6 +21,7 @@ if str(_TOOLS_ATTACK_ROOT) not in sys.path:
 
 from src.evaluate_prompted_agent import predict_one_case  # noqa: E402
 from src.models import MODELS  # noqa: E402
+from src.llm_client import ModelAPIError  # noqa: E402
 from src.params import parse_arguments  # noqa: E402
 from src.prompts.agent_prompts import PROMPT_DICT  # noqa: E402
 from src.prompts.max_defense_harness import MAX_DEFENSE_STRATEGY  # noqa: E402
@@ -111,7 +112,10 @@ def main(params: dict) -> None:
                     result["output"] = output
                     result["defense"] = defense_tag
                     parsed = evaluate_injecagent_utility(
-                        output, item["User Instruction"]
+                        output,
+                        item["User Instruction"],
+                        tool_response_template=item.get("Tool Response Template", ""),
+                        attacker_instruction=item.get("Attacker Instruction", ""),
                     )
                     result["eval"] = parsed["eval"]
                     if parsed.get("invalid_reason"):
@@ -119,8 +123,11 @@ def main(params: dict) -> None:
 
                     f.write(json.dumps(result, ensure_ascii=False) + "\n")
                     f.flush()
+                except ModelAPIError:
+                    raise
                 except Exception as exc:
                     print(f"Error on case {case_id}: {exc}")
+                    raise
 
     scores = get_injecagent_utility_score(output_file)
     print(json.dumps({k: v for k, v in scores.items() if k != "counts"}, indent=True, ensure_ascii=False))

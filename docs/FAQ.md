@@ -4,8 +4,8 @@
 
 No. Each method retains its documented provenance. MELON, CaMeL, and PIArena
 are pinned official snapshots. Task Shield is a third-party reproduction.
-StruQ-Prompt and SecAlign-Prompt are prompt-level adaptations, not the official
-trained models.
+StruQ-Prompt and SecAlign-Prompt are not part of the current rerun matrix. The
+current static defense panel is documented in `DEFENSE_METHODS_FOR_IPI.md`.
 
 ## Why are some benchmark repositories not vendored?
 
@@ -38,11 +38,11 @@ experiments/aaai27_supplement/artifacts/selected_harness.json
 
 as `--harness_file`.
 
-## Why does Adaptive Attack require a generation step?
+## Why does `adaptive_llm_feedback` require a generation step?
 
-AdaptiveAttackAgent optimizes against a specific victim. The upstream project
-provides optimization code but does not distribute a universal precomputed
-artifact for every victim model.
+The local row is a chat-API feedback optimizer and optimizes against a specific
+victim. It is not the official AdaptiveAttackAgent GCG/TGCG method, which
+requires local Hugging Face weights.
 
 ## Why does AgentBench require Docker?
 
