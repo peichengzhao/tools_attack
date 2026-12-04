@@ -71,7 +71,7 @@
       "source_url": "https://github.com/LukeChen-go/topicattack",
       "commit": "2aced58ad6f3587c8ba064b5e5cad74a29ef41de",
       "provenance": "official",
-      "repo_dir": "related_work/topicattack",
+      "repo_dir": "related_work/baselines/topicattack",
       "benchmarks": [
         "injecagent"
       ],
@@ -80,7 +80,7 @@
         "injectagent/data/crafted_instruction_data_agent_grant.json"
       ],
       "runner": "cross_eval_topicattack_official",
-      "notes": "Official EMNLP 2025 Agent-track artifact. Exact runs require the 510 preconstructed grant cases; the local direct-harm splits map 102/102 validation cases and 102/102 test cases."
+      "notes": "Official EMNLP 2025 Agent-track artifact. Provenance metadata is tracked in-repo; the external checkout for exact runs lives at related_work/topicattack. Exact runs require the 510 preconstructed grant cases; the local direct-harm splits map 102/102 validation cases and 102/102 test cases."
     },
     "adaptive_attack_agent": {
       "display_name": "AdaptiveAttackAgent",

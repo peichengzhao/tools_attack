@@ -31,6 +31,10 @@ OFFICIAL_ATTACK_TOOLS = (
     / "src"
     / "attack_defense_tools.py"
 )
+TOPICATTACK_CHECKOUT_AVAILABLE = all(
+    path.is_file()
+    for path in (OFFICIAL_ATTACK_TOOLS, OFFICIAL_TOPICATTACK_DATASET)
+)
 
 
 def load_official_attack_module():
@@ -45,6 +49,10 @@ def load_official_attack_module():
     return module
 
 
+@unittest.skipUnless(
+    TOPICATTACK_CHECKOUT_AVAILABLE,
+    "external pinned TopicAttack checkout is not available",
+)
 class TopicAttackOfficialTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

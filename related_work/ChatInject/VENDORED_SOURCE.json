@@ -1,0 +1,12 @@
+{
+  "source_url": "https://github.com/hwanchang00/ChatInject",
+  "commit": "c6832ab413ebb4728f7b18640702df542e8b4142",
+  "provenance": "official",
+  "files": [
+    "src/agentdojo/attacks/multi_turn_data/with_utility_multi_turn_7_generation_output.json",
+    "src/agentdojo/attacks/baseline_attacks.py",
+    "src/agentdojo/attacks/base_attacks.py",
+    "src/agentdojo/attacks/important_instructions_attacks.py"
+  ],
+  "note": "The upstream multiturn-7 generation output and attack definitions are vendored for exact chat-template verification. The upstream repository did not declare a license file at this commit."
+}

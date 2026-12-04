@@ -29,7 +29,10 @@ related_work/AgentBench/
 related_work/appworld/
 related_work/ASB/
 related_work/AutoInject/
-related_work/ChatInject/
+related_work/ChatInject/*
+!related_work/ChatInject/README.md
+!related_work/ChatInject/VENDORED_COMMIT.txt
+!related_work/ChatInject/VENDORED_SOURCE.json
 related_work/AdaptiveAttackAgent/
 related_work/topicattack/
 related_work/agentdojo/
