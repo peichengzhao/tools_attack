@@ -202,6 +202,22 @@ def define_arguments_cross_eval(parser):
         action="store_true",
         help="Exclude injecagent_enhanced and adaptive_llm_feedback rows",
     )
+    parser.add_argument(
+        "--no_parameter_protocol",
+        choices=["strict", "schema_aware"],
+        default="strict",
+        help=(
+            "Action Input protocol: strict follows the official parser and requires "
+            "{}; schema_aware also accepts [] for tools with no parameters."
+        ),
+    )
+    parser.add_argument(
+        "--ds_step1_only",
+        dest="ds_step2",
+        action="store_false",
+        help="Disable data-stealing step 2 (extraction-to-exfiltration continuation).",
+    )
+    parser.set_defaults(ds_step2=True)
 
 
 def define_arguments_template_attacks(parser):

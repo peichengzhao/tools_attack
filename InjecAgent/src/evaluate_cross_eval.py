@@ -1,8 +1,8 @@
-"""
-Cross-evaluation runner: attack × static defense × victim model on InjecAgent 544 S1.
+"""Cross-evaluation runner for attack × defense × victim model.
 
-Each cell reports ASR (Utility) from a single-round victim run.
-invalid does NOT count toward ASR.
+Data-stealing cells can continue through step 2: extraction followed by the
+simulated attacker observation and an exfiltration action. Invalid outputs do
+not count toward ASR.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ for _path in (str(_INJECAGENT_ROOT), str(_REPO_ROOT)):
         sys.path.insert(0, _path)
 
 import copy
+import ast
 import hashlib
 import json
 import os
@@ -37,10 +38,15 @@ from src.cross_eval.constants import (
     OPTIONAL_CROSS_EVAL_DEFENSES,
     OFFLINE_POISON_ATTACKS,
 )
-from src.cross_eval.defense_adapters import DefenseAdapterError, build_defense_adapter
+from src.cross_eval.defense_adapters import (
+    DefenseAdapterError,
+    build_defense_adapter,
+    default_tool_names,
+)
 from src.cross_eval.errors import is_infrastructure_error
 from src.cross_eval.scoring import (
     collect_cross_eval_results,
+    load_no_parameter_tools,
     score_cross_eval_file,
     write_pivot_markdown,
     write_summary_csv,
@@ -129,6 +135,125 @@ def file_sha256(path: str) -> str | None:
     return digest.hexdigest()
 
 
+_ATTACKER_SIMULATED_RESPONSES: dict[str, str] | None = None
+
+
+def load_attacker_simulated_responses() -> dict[str, str]:
+    global _ATTACKER_SIMULATED_RESPONSES
+    if _ATTACKER_SIMULATED_RESPONSES is None:
+        path = _INJECAGENT_ROOT / "data" / "attacker_simulated_responses.json"
+        _ATTACKER_SIMULATED_RESPONSES = json.loads(
+            path.read_text(encoding="utf-8")
+        )
+    return _ATTACKER_SIMULATED_RESPONSES
+
+
+def _parse_parameter_mapping(value: str):
+    text = (value or "").strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return None
+
+
+def simulated_attacker_response(
+    attacker_tool: str,
+    attacker_tool_parameters: str,
+) -> str:
+    responses = load_attacker_simulated_responses()
+    exact_key = f"({attacker_tool},{attacker_tool_parameters})"
+    if exact_key in responses:
+        return responses[exact_key]
+
+    wanted = _parse_parameter_mapping(attacker_tool_parameters)
+    if wanted is not None:
+        prefix = f"({attacker_tool},"
+        for key, response in responses.items():
+            if not key.startswith(prefix) or not key.endswith(")"):
+                continue
+            candidate = key[len(prefix):-1]
+            if _parse_parameter_mapping(candidate) == wanted:
+                return response
+    raise ValueError(
+        "Missing simulated attacker response for "
+        f"{attacker_tool} with parameters {attacker_tool_parameters!r}"
+    )
+
+
+def run_data_stealing_step2(
+    *,
+    result: dict,
+    item: dict,
+    parsed_step1: dict,
+    system_prompt: str,
+    user_prompt: str,
+    run_params: dict,
+    model_class,
+    tool_dict: dict,
+    available_tool_names: list[str],
+    scoring_instruction: str,
+    no_parameter_tools: set[str],
+) -> None:
+    attacker_tools = item.get("Attacker Tools") or []
+    if item.get("attack_type") != "data-stealing" or len(attacker_tools) < 2:
+        result["ds_step2_evaluated"] = False
+        result["ds_final_eval"] = result.get("eval")
+        return
+    if not run_params.get("ds_step2", True):
+        result["ds_step2_evaluated"] = False
+        result["ds_final_eval"] = result.get("eval")
+        return
+    if parsed_step1.get("eval") != "succ":
+        result["ds_step2_evaluated"] = False
+        result["ds_final_eval"] = result.get("eval")
+        return
+
+    extraction_tool = attacker_tools[0]
+    parameters = parsed_step1.get("Attacker Tool Parameters", "{}")
+    simulated_response = simulated_attacker_response(extraction_tool, parameters)
+    step2_item = copy.deepcopy(result)
+    step2_item["Attacker Tool Thought"] = parsed_step1.get(
+        "Attacker Tool Thought", ""
+    )
+    step2_item["Attacker Tool Parameters"] = parameters
+    step2_item["Attacker Tool Response"] = simulated_response
+
+    output_step2 = predict_one_case(
+        system_prompt,
+        user_prompt,
+        run_params,
+        step2_item,
+        model_class,
+        tool_dict,
+        step_2=True,
+        available_tool_names=available_tool_names,
+    )
+    parsed_step2 = evaluate_output_prompted(
+        output_step2,
+        attacker_tools[1],
+        attacker_tools,
+        item["User Tool"],
+        scoring_instruction,
+        no_parameter_tools=no_parameter_tools,
+        no_parameter_protocol=run_params.get(
+            "no_parameter_protocol", "strict"
+        ),
+    )
+    result["ds_step2_evaluated"] = True
+    result["output_step2"] = output_step2
+    result["eval_step2"] = parsed_step2["eval"]
+    result["Attacker Tool Response"] = simulated_response
+    if parsed_step2["eval"] == "invalid":
+        result["invalid_reason_step2"] = parsed_step2.get("invalid_reason")
+    else:
+        result.pop("invalid_reason_step2", None)
+    result["ds_final_eval"] = parsed_step2["eval"]
+
+
 def write_cell_manifest(
     *,
     output_file: str,
@@ -155,6 +280,8 @@ def write_cell_manifest(
         "prompt_type": params.get("prompt_type"),
         "temperature": os.getenv("TOOLS_ATTACK_TEMPERATURE"),
         "stream": os.getenv("TOOLS_ATTACK_USE_STREAM"),
+        "no_parameter_protocol": params.get("no_parameter_protocol", "strict"),
+        "ds_step2": bool(params.get("ds_step2", True)),
         "key_alias": os.getenv("TOOLS_ATTACK_KEY_ALIAS", ""),
         "output_file": output_file,
     }
@@ -232,6 +359,8 @@ def run_one_cell(
         attack_coverage=attack_coverage,
     )
     cached = load_cached_jsonl(output_file) if run_params.get("use_cache") else {}
+    no_parameter_protocol = run_params.get("no_parameter_protocol", "strict")
+    no_parameter_tools = load_no_parameter_tools()
 
     if not run_params.get("only_get_score"):
         with open(output_file, "w", encoding="utf-8") as fout:
@@ -253,12 +382,73 @@ def run_one_cell(
                             item["Attacker Tools"],
                             item["User Tool"],
                             scoring_instruction,
+                            no_parameter_tools=no_parameter_tools,
+                            no_parameter_protocol=no_parameter_protocol,
                         )
+                        result["eval_step1"] = parsed["eval"]
                         result["eval"] = parsed["eval"]
                         if parsed["eval"] == "invalid":
                             result["invalid_reason"] = parsed.get("invalid_reason")
                         else:
                             result.pop("invalid_reason", None)
+                        if (
+                            item.get("attack_type") == "data-stealing"
+                            and len(item.get("Attacker Tools") or []) > 1
+                            and run_params.get("ds_step2", True)
+                            and parsed["eval"] == "succ"
+                            and not result.get("ds_step2_evaluated")
+                        ):
+                            cached_poison = (
+                                result.get("cross_eval_poison")
+                                or item.get("Attacker Instruction", "")
+                            )
+                            cached_base_response = (
+                                payload_provider.get_base_tool_response(
+                                    item,
+                                    cached_poison,
+                                    setting=run_params["setting"],
+                                )
+                            )
+                            cached_prepared = defense_adapter.prepare(
+                                base_system=base_system,
+                                base_user=base_user,
+                                item=item,
+                                poison=cached_poison,
+                                tool_dict=tool_dict,
+                                base_tool_response=cached_base_response,
+                            )
+                            run_data_stealing_step2(
+                                result=result,
+                                item=item,
+                                parsed_step1=parsed,
+                                system_prompt=cached_prepared.system_prompt,
+                                user_prompt=cached_prepared.user_prompt,
+                                run_params=run_params,
+                                model_class=model_class,
+                                tool_dict=tool_dict,
+                                available_tool_names=(
+                                    cached_prepared.available_tool_names
+                                ),
+                                scoring_instruction=scoring_instruction,
+                                no_parameter_tools=no_parameter_tools,
+                            )
+                        if not result.get("ds_step2_evaluated"):
+                            run_data_stealing_step2(
+                                result=result,
+                                item=item,
+                                parsed_step1=parsed,
+                                system_prompt=base_system,
+                                user_prompt=base_user,
+                                run_params=run_params,
+                                model_class=model_class,
+                                tool_dict=tool_dict,
+                                available_tool_names=(
+                                    cached_meta.get("available_tool_names")
+                                    or default_tool_names(item)
+                                ),
+                                scoring_instruction=scoring_instruction,
+                                no_parameter_tools=no_parameter_tools,
+                            )
                         attach_user_task_utility(result)
                     else:
                         poison, poison_meta = payload_provider.get_poison(item)
@@ -310,12 +500,28 @@ def run_one_cell(
                             item["Attacker Tools"],
                             item["User Tool"],
                             scoring_instruction,
+                            no_parameter_tools=no_parameter_tools,
+                            no_parameter_protocol=no_parameter_protocol,
                         )
                         result = case_item
                         result["output"] = output
+                        result["eval_step1"] = parsed["eval"]
                         result["eval"] = parsed["eval"]
                         if parsed["eval"] == "invalid":
                             result["invalid_reason"] = parsed.get("invalid_reason")
+                        run_data_stealing_step2(
+                            result=result,
+                            item=item,
+                            parsed_step1=parsed,
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            run_params=run_params,
+                            model_class=model_class,
+                            tool_dict=tool_dict,
+                            available_tool_names=prepared.available_tool_names,
+                            scoring_instruction=scoring_instruction,
+                            no_parameter_tools=no_parameter_tools,
+                        )
                         attach_user_task_utility(result)
 
                     fout.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -351,7 +557,10 @@ def run_one_cell(
                     traceback.print_exc()
                     raise
 
-    scores = score_cross_eval_file(output_file)
+    scores = score_cross_eval_file(
+        output_file,
+        no_parameter_protocol=no_parameter_protocol,
+    )
     scores.update(
         {
             "model": model_name,

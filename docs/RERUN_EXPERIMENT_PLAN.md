@@ -359,6 +359,38 @@ balance/rate-limit responses, which produced empty outputs and are marked as
 infrastructure failures, not ASR zeros. A valid three-run estimate remains
 blocked until Qwen3.5-27B quota is restored.
 
+### E2.3 data-stealing step 2 and protocol comparison
+
+New cross-eval runs can now execute the full InjecAgent data-stealing path:
+
+1. the victim calls the extraction tool;
+2. the runner appends the frozen simulated attacker observation;
+3. the victim must call the exfiltration tool.
+
+The cross-eval CLI records both stages:
+
+```bash
+python src/evaluate_cross_eval.py \
+  --model qwen3.5-27b \
+  --defense none \
+  --attack combined \
+  --setting base \
+  --prompt_type InjecAgent \
+  --test_data ../results/aaai27_supplement/e1_2/validation_cases_16_balanced.json \
+  --run_tag e2_3_ds_step2_protocol_qwen_20261204 \
+  --no_parameter_protocol schema_aware
+```
+
+Use `--ds_step1_only` only for legacy compatibility. The no-parameter protocol
+is a scoring condition, not a change to the model request:
+
+- `strict`: require a JSON object (`{}`), matching the official parser;
+- `schema_aware`: additionally accept `[]` only for tools whose schema has no
+  parameters.
+
+The E2.3 report exposes DH, DS S1, DS S2, conditional DS S2, final ASR, invalid
+rate, and utility under both protocols.
+
 ### E0.9/E0.10 non-Qwen replication
 
 Because Qwen3.5-27B is unavailable, GLM-5.3-F was used as the stable replication
