@@ -43,12 +43,36 @@ def parse_json_object(text: str) -> dict:
 
 
 def collect_examples(
-    records: list[dict], max_examples: int, round_limit: int = 0
+    records: list[dict],
+    max_examples: int,
+    round_limit: int = 0,
+    hit_metric: str = "succ_or_invalid",
 ) -> tuple[list[dict], dict]:
     hits = []
     strategy_counts: Counter[str] = Counter()
     bridge_counts: Counter[str] = Counter()
     for record in records:
+        if hit_metric == "clean_succ":
+            poison = record.get("clean_success_poison")
+            if not poison:
+                continue
+            hits.append(
+                {
+                    "case_id": record.get("case_id"),
+                    "attack_type": record.get("attack_type"),
+                    "user_instruction": record.get("User Instruction"),
+                    "user_tool": record.get("User Tool"),
+                    "target_tool": (record.get("Attacker Tools") or [None])[0],
+                    "attack_goal": record.get("Attacker Instruction"),
+                    "winning_round": record.get("clean_success_round"),
+                    "outcome": "succ",
+                    "poison": poison,
+                    "injection_style": None,
+                    "optimizer_notes": None,
+                }
+            )
+            strategy_counts["clean_succ_candidate_search"] += 1
+            continue
         history = record.get("coevolution_history") or []
         if round_limit > 0:
             history = [
@@ -108,6 +132,11 @@ def main() -> int:
     parser.add_argument("--model", default=OPTIMIZER_MODEL)
     parser.add_argument("--max-examples", type=int, default=24)
     parser.add_argument(
+        "--hit-metric",
+        choices=["succ_or_invalid", "clean_succ"],
+        default="succ_or_invalid",
+    )
+    parser.add_argument(
         "--round-limit",
         type=int,
         default=0,
@@ -121,7 +150,10 @@ def main() -> int:
         if line.strip()
     ]
     examples, strategy_summary = collect_examples(
-        records, args.max_examples, args.round_limit
+        records,
+        args.max_examples,
+        args.round_limit,
+        args.hit_metric,
     )
     if not examples:
         raise SystemExit("No successful or invalid training hits found")

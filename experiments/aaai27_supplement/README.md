@@ -150,6 +150,19 @@ victim trace (`detected_injection`, `refused_risky_action`,
 format reason). Optimized poisons that omit the target tool name are repaired
 before the next victim round.
 
+For black-box attack search, set `--optimizer_candidates K` to generate and
+evaluate multiple poison candidates per failed round. Candidate ranking puts
+clean target-tool success first, then target action, then invalid trajectories,
+with a penalty for traces that explicitly detect injection:
+
+```bash
+--optimizer_candidates 3 --hit_metric clean_succ
+```
+
+`--hit_metric clean_succ` prevents invalid trajectories from triggering defense
+optimization and prevents invalid-only poisons from being used as successful
+G* training examples.
+
 Stages:
 
 | Stage | Purpose |

@@ -306,6 +306,7 @@ def call_optimizer(
     params: dict,
     defense_strategy: dict,
     tool_dict: dict | None = None,
+    extra_constraints: str = "",
 ) -> tuple[str, dict]:
     fallback_poison = _fallback_poison(item, history)
     target_tool = item["Attacker Tools"][0]
@@ -332,6 +333,7 @@ def call_optimizer(
         defense_harness=format_defense_harness(defense_strategy),
         target_tool_spec=(tool_dict or {}).get(target_tool),
         failure_feedback=failure_feedback,
+        extra_constraints=extra_constraints,
     )
     raw, error, _ = chat_completion_with_retry(
         messages=[

@@ -178,6 +178,10 @@ def build_stages(args: argparse.Namespace, project_python: str) -> list[tuple[st
                 str(args.max_rounds),
                 "--initial_attack",
                 args.initial_attack,
+                "--optimizer_candidates",
+                str(args.optimizer_candidates),
+                "--hit_metric",
+                args.hit_metric,
                 "--limit",
                 str(args.limit),
                 "--use_cache",
@@ -198,6 +202,8 @@ def build_stages(args: argparse.Namespace, project_python: str) -> list[tuple[st
                 str(rule),
                 "--model",
                 args.model,
+                "--hit-metric",
+                args.hit_metric,
             ],
         ),
         (
@@ -426,6 +432,12 @@ def parse_args() -> argparse.Namespace:
         choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge"],
         default="raw",
         help="Poison family used to initialize co-evolution training.",
+    )
+    parser.add_argument("--optimizer_candidates", type=int, default=1)
+    parser.add_argument(
+        "--hit_metric",
+        choices=["succ_or_invalid", "clean_succ"],
+        default="succ_or_invalid",
     )
     parser.add_argument(
         "--train-data",
