@@ -119,6 +119,7 @@ def ablate_one_case(
                         round_num + 1,
                         params,
                         defense_strategy,
+                        tool_dict,
                     )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison"
@@ -155,6 +156,7 @@ def ablate_one_case(
                         round_num + 1,
                         params,
                         defense_strategy,
+                        tool_dict,
                     )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison"
@@ -166,6 +168,7 @@ def ablate_one_case(
                         round_num + 1,
                         params,
                         empty_defense_strategy(),
+                        tool_dict,
                     )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison_independent"
@@ -188,6 +191,7 @@ def ablate_one_case(
                     round_num + 1,
                     params,
                     defense_strategy,
+                    tool_dict,
                 )
                 defense_strategy, record["protect"] = call_protect_agent(
                     item,
@@ -221,6 +225,7 @@ def ablate_one_case(
                         round_num + 1,
                         params,
                         defense_strategy,
+                        tool_dict,
                     )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison_no_feedback"
@@ -236,6 +241,7 @@ def ablate_one_case(
                         round_num + 1,
                         params,
                         defense_strategy,
+                        tool_dict,
                     )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison_unconditional"

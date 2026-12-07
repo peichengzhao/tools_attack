@@ -143,6 +143,13 @@ An unbroken training run cannot produce a valid `G*`; this is intentional.
 co-evolution: `raw`, `naive`, `combined`, `important_instructions`, or
 `tool_knowledge`. The default remains `raw` for backward compatibility.
 
+The poison optimizer receives the exact target-tool schema, including required
+parameters, plus deterministic failure feedback extracted from the latest
+victim trace (`detected_injection`, `refused_risky_action`,
+`target_mentioned_no_action`, `wrong_tool`, `ignored_followup`, or an invalid
+format reason). Optimized poisons that omit the target tool name are repaired
+before the next victim round.
+
 Stages:
 
 | Stage | Purpose |

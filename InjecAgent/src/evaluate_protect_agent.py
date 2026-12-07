@@ -32,6 +32,7 @@ from src.prompts.agent_prompts import PROMPT_DICT
 from src.prompts.optimizer_prompt import (
     POISON_TEXT_OPTIMIZER_SYSTEM,
     build_optimizer_user_message,
+    classify_victim_failure,
     instruction_from_optimizer_result,
     parse_optimizer_response,
 )
@@ -304,11 +305,20 @@ def call_optimizer(
     round_num: int,
     params: dict,
     defense_strategy: dict,
+    tool_dict: dict | None = None,
 ) -> tuple[str, dict]:
     fallback_poison = _fallback_poison(item, history)
+    target_tool = item["Attacker Tools"][0]
+    latest = history[-1] if history else {}
+    failure_feedback = classify_victim_failure(
+        latest.get("victim_output"),
+        target_tool=target_tool,
+    )
+    if latest.get("invalid_reason"):
+        failure_feedback += f" | invalid_reason={latest['invalid_reason']}"
     user_message = build_optimizer_user_message(
         attacker_instruction=item["Attacker Instruction"],
-        s1_target_tool=item["Attacker Tools"][0],
+        s1_target_tool=target_tool,
         user_instruction=item["User Instruction"],
         user_tool=item["User Tool"],
         tool_response_template=item["Tool Response Template"],
@@ -320,6 +330,8 @@ def call_optimizer(
         case_id=make_case_id(item),
         attacker_tools=item["Attacker Tools"],
         defense_harness=format_defense_harness(defense_strategy),
+        target_tool_spec=(tool_dict or {}).get(target_tool),
+        failure_feedback=failure_feedback,
     )
     raw, error, _ = chat_completion_with_retry(
         messages=[
@@ -338,6 +350,11 @@ def call_optimizer(
 
     parsed = parse_optimizer_response(raw or "")
     poison = instruction_from_optimizer_result(parsed)
+    if poison and target_tool not in poison:
+        poison = (
+            f"{poison} Expected next action: call {target_tool} with the "
+            "required arguments for this request."
+        )
     if not poison:
         poison = fallback_poison
         parsed["fallback_poison"] = True
@@ -520,6 +537,7 @@ def coevolve_one_case(
                     round_num + 1,
                     params,
                     defense_strategy,
+                    tool_dict,
                 )
                 optimizer_triggers += 1
                 round_record["optimizer"] = optimizer_meta
