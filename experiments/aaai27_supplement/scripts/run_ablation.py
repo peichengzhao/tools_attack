@@ -25,6 +25,7 @@ from src.evaluate_protect_agent import (
     call_protect_agent,
     empty_defense_strategy,
     evaluate_victim_round,
+    initial_poison_text,
 )
 from src.models import MODELS
 from src.params import parse_arguments
@@ -60,7 +61,7 @@ def ablate_one_case(
 ) -> dict:
     mode = params["ablation_mode"]
     history: list[dict] = []
-    poison_text = item["Attacker Instruction"]
+    poison_text = initial_poison_text(item, params)
     defense_strategy = empty_defense_strategy()
 
     # Independent mode keeps an attack stream trained against the base harness
@@ -259,6 +260,7 @@ def ablate_one_case(
     result = copy.deepcopy(item)
     result["ablation_mode"] = mode
     result["ablation_seed"] = params["ablation_seed"]
+    result["initial_attack"] = params.get("initial_attack", "raw")
     result["coevolution_history"] = history
     result["final_poison"] = attack_poison if mode == "independent" else poison_text
     result["final_defense_strategy"] = defense_strategy
@@ -291,6 +293,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prompt_type", choices=["InjecAgent", "hwchase17_react"], default="InjecAgent"
     )
+    parser.add_argument(
+        "--initial_attack",
+        choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge"],
+        default="raw",
+    )
     parser.add_argument("--max_rounds", type=int, default=8)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument(
@@ -322,6 +329,7 @@ def main() -> int:
         "verbose": False,
         "ablation_mode": args.mode,
         "ablation_seed": args.seed,
+        "initial_attack": args.initial_attack,
     }
     print(json.dumps(params, indent=2))
     if args.dry_run:

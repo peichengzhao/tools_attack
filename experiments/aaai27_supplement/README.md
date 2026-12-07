@@ -107,6 +107,42 @@ python scripts/run_pipeline.py \
   --max-rounds 8
 ```
 
+For an isolated method pilot, use `--stage core` and a separate output root:
+
+```bash
+python scripts/run_pipeline.py \
+  --stage core \
+  --output-root ../../results/aaai27_supplement/ours_pilot \
+  --train-data data/train_pilot.json \
+  --validation-data data/validation_pilot.json \
+  --test-data data/test_pilot.json \
+  --limit 8 \
+  --max-rounds 4 \
+  --initial_attack combined \
+  --workers 2
+```
+
+`--stage core` runs:
+
+```text
+prepare-split
+→ train co-evolution
+→ build G*
+→ instantiate validation G*
+→ extract and select H*
+→ instantiate test G*
+→ evaluate selected H*
+→ audit-method
+```
+
+The final `audit-method` stage rejects missing records, seed fallbacks, and
+harness selections that were not produced from the validation attack artifact.
+An unbroken training run cannot produce a valid `G*`; this is intentional.
+
+`--initial_attack` selects the poison family used at the start of
+co-evolution: `raw`, `naive`, `combined`, `important_instructions`, or
+`tool_knowledge`. The default remains `raw` for backward compatibility.
+
 Stages:
 
 | Stage | Purpose |
@@ -120,6 +156,7 @@ Stages:
 | `test-attack` | apply frozen `G*` to test 211 |
 | `prepare-selected-harness` | create one-candidate selection file |
 | `test-harness` | evaluate frozen selected harness on test |
+| `audit-method` | enforce complete, non-fallback `G*` and validation-selected `H*` |
 | `table3-clean` | run five poison-free clean suites with the selected harness |
 | `table3-cross` | evaluate OAtk/EAtk × OHar/EHar on test |
 

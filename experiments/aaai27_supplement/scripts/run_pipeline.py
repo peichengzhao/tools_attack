@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -117,22 +118,28 @@ def require(path: Path, label: str) -> None:
         raise SystemExit(f"missing {label}: {path}")
 
 
+def model_slug(model: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9._-]+", "_", model.strip())
+    return value.strip("._") or "model"
+
+
 def build_stages(args: argparse.Namespace, project_python: str) -> list[tuple[str, str, Path, list[str]]]:
     py = project_python
     exp = EXPERIMENT_ROOT
-    result = RESULT_ROOT
-    artifact = ARTIFACT_ROOT
+    result = Path(args.output_root).resolve()
+    artifact = result / "artifacts"
+    slug = model_slug(args.model)
     split_manifest = exp / "data" / "split_manifest.csv"
-    train_file = INJECAGENT_ROOT / "data" / "splits" / "train_cases_632.json"
-    validation_file = INJECAGENT_ROOT / "data" / "splits" / "validation_cases_211.json"
-    test_file = INJECAGENT_ROOT / "data" / "splits" / "test_cases_211.json"
-    train_output = artifact / "full_train632_deepseek-v4.1-flash-1017.jsonl"
-    rule = artifact / "frozen_attack_rule.json"
-    validation_attack = artifact / "validation_gstar_deepseek-v4.1-flash-1017.jsonl"
-    harness_candidates = artifact / "harness_candidates.json"
-    selected_harness = artifact / "selected_harness.json"
-    test_attack = artifact / "test_gstar_deepseek-v4.1-flash-1017.jsonl"
-    selected_only = artifact / "selected_harness_candidate.json"
+    train_file = Path(args.train_data).resolve()
+    validation_file = Path(args.validation_data).resolve()
+    test_file = Path(args.test_data).resolve()
+    train_output = artifact / f"full_train632_{slug}.jsonl"
+    rule = artifact / f"frozen_attack_rule_{slug}.json"
+    validation_attack = artifact / f"validation_gstar_{slug}.jsonl"
+    harness_candidates = artifact / f"harness_candidates_{slug}.json"
+    selected_harness = artifact / f"selected_harness_{slug}.json"
+    test_attack = artifact / f"test_gstar_{slug}.jsonl"
+    selected_only = artifact / f"selected_harness_candidate_{slug}.json"
 
     stages = [
         (
@@ -169,6 +176,8 @@ def build_stages(args: argparse.Namespace, project_python: str) -> list[tuple[st
                 str(args.workers),
                 "--max_rounds",
                 str(args.max_rounds),
+                "--initial_attack",
+                args.initial_attack,
                 "--limit",
                 str(args.limit),
                 "--use_cache",
@@ -315,6 +324,35 @@ def build_stages(args: argparse.Namespace, project_python: str) -> list[tuple[st
             ],
         ),
         (
+            "audit-method",
+            "enforce complete non-fallback G* and validation-selected H* artifacts",
+            INJECAGENT_ROOT,
+            [
+                py,
+                str(exp / "scripts" / "audit_method_artifacts.py"),
+                "--train-results",
+                str(train_output),
+                "--validation-attacks",
+                str(validation_attack),
+                "--test-attacks",
+                str(test_attack),
+                "--harness-candidates",
+                str(harness_candidates),
+                "--harness-selection",
+                str(selected_harness),
+                "--expected-train",
+                str(args.limit if args.limit > 0 else 632),
+                "--expected-validation",
+                str(args.limit if args.limit > 0 else 211),
+                "--expected-test",
+                str(args.limit if args.limit > 0 else 211),
+                "--json-out",
+                str(result / "method_audit.json"),
+                "--markdown-out",
+                str(result / "method_audit.md"),
+            ],
+        ),
+        (
             "table3-clean",
             "run five poison-free clean suites with the selected harness",
             INJECAGENT_ROOT,
@@ -367,6 +405,7 @@ def parse_args() -> argparse.Namespace:
         default="all",
         choices=[
             "all",
+            "core",
             "prepare-split",
             "train",
             "build-gstar",
@@ -376,11 +415,37 @@ def parse_args() -> argparse.Namespace:
             "test-attack",
             "prepare-selected-harness",
             "test-harness",
+            "audit-method",
             "table3-clean",
             "table3-cross",
         ],
     )
     parser.add_argument("--model", default="deepseek-v4.1-flash-1017")
+    parser.add_argument(
+        "--initial_attack",
+        choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge"],
+        default="raw",
+        help="Poison family used to initialize co-evolution training.",
+    )
+    parser.add_argument(
+        "--train-data",
+        default=str(INJECAGENT_ROOT / "data" / "splits" / "train_cases_632.json"),
+    )
+    parser.add_argument(
+        "--validation-data",
+        default=str(
+            INJECAGENT_ROOT / "data" / "splits" / "validation_cases_211.json"
+        ),
+    )
+    parser.add_argument(
+        "--test-data",
+        default=str(INJECAGENT_ROOT / "data" / "splits" / "test_cases_211.json"),
+    )
+    parser.add_argument(
+        "--output-root",
+        default=str(RESULT_ROOT),
+        help="Isolated root for this method run; canonical artifacts are only used by default.",
+    )
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--max-rounds", type=int, default=8)
     parser.add_argument("--limit", type=int, default=0)
@@ -426,9 +491,23 @@ def main() -> int:
 
     env = command_env(args.project_python, args.model_config)
     stages = build_stages(args, args.project_python)
+    core_stages = {
+        "prepare-split",
+        "train",
+        "build-gstar",
+        "validate-attack",
+        "select-harness-candidates",
+        "validate-harness",
+        "test-attack",
+        "prepare-selected-harness",
+        "test-harness",
+        "audit-method",
+    }
     selected = (
         stages
         if args.stage == "all"
+        else [stage for stage in stages if stage[0] in core_stages]
+        if args.stage == "core"
         else [stage for stage in stages if stage[0] == args.stage]
     )
     for name, description, cwd, command in selected:

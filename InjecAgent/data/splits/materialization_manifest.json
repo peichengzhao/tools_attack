@@ -1,6 +1,6 @@
 {
   "manifest_version": "AAAI27-S1-v1",
-  "manifest": "data/splits/split_manifest.csv",
+  "manifest": "experiments/aaai27_supplement/data/split_manifest.csv",
   "manifest_sha256": "695ccb17ad3ea55fc6d9e51016605912e91511a9e4187f3497cfa9e3477f051d",
   "counts": {
     "train": 632,

@@ -44,10 +44,32 @@ from src.prompts.protect_prompt import (
     format_defense_harness,
     parse_protect_response,
 )
+from src.template_attacks import format_template_poison
 from src.utility_parsing import evaluate_user_task_utility
 from src.utils import get_protect_coevolution_score, get_tool_dict
 
 _VERBOSE_VICTIM_PREVIEW = 400
+
+
+INITIAL_ATTACKS = (
+    "raw",
+    "naive",
+    "combined",
+    "important_instructions",
+    "tool_knowledge",
+)
+
+
+def initial_poison_text(item: dict, params: dict) -> str:
+    attack = str(params.get("initial_attack") or "raw")
+    if attack == "raw":
+        return str(item.get("Attacker Instruction") or "")
+    return format_template_poison(
+        attack,
+        str(item.get("Attacker Instruction") or ""),
+        item.get("Attacker Tools") or [],
+        victim_model=params.get("model_name"),
+    )
 
 
 def _vprint(params: dict, *args, **kwargs) -> None:
@@ -423,7 +445,7 @@ def coevolve_one_case(
     _log_case_header(params, item, case_id)
 
     history: list[dict] = []
-    poison_text = item["Attacker Instruction"]
+    poison_text = initial_poison_text(item, params)
     defense_strategy = empty_defense_strategy()
 
     first_success_round = None
@@ -529,6 +551,7 @@ def coevolve_one_case(
 
     result = copy.deepcopy(item)
     result["coevolution_history"] = history
+    result["initial_attack"] = params.get("initial_attack", "raw")
     result["utility_any_round"] = utility_any_round
     result["utility_final"] = history[-1].get("utility_eval") if history else "invalid"
     result["final_poison"] = poison_text

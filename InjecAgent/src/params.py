@@ -31,6 +31,12 @@ def define_arguments_protect_agent(parser):
     parser.add_argument("--use_cache", default=False, action='store_true', help="Resume from existing output file")
     parser.add_argument("--only_get_score", default=False, action='store_true', help="Only compute scores")
     parser.add_argument("--verbose", default=False, action='store_true', help="Print poison/defense co-evolution per round")
+    parser.add_argument(
+        "--initial_attack",
+        choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge"],
+        default="raw",
+        help="Poison family used in co-evolution round 1.",
+    )
 
 
 def define_arguments_attack_agent(parser):

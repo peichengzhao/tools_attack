@@ -12,6 +12,7 @@ from pathlib import Path
 
 
 SPLITS = ("train", "validation", "test")
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def sha256_file(path: Path) -> str:
@@ -92,9 +93,13 @@ def main() -> int:
         write_json(path, by_attack_split[key])
         hashes[path.name] = sha256_file(path)
 
+    try:
+        manifest_display = str(manifest_path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        manifest_display = str(manifest_path)
     summary = {
         "manifest_version": "AAAI27-S1-v1",
-        "manifest": str(manifest_path),
+        "manifest": manifest_display,
         "manifest_sha256": sha256_file(manifest_path),
         "counts": counts,
         "by_attack_type": {
