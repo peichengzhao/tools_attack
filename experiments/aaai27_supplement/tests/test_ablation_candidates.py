@@ -2,10 +2,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+INJECAGENT_ROOT = REPO_ROOT / "InjecAgent"
+for path in (str(INJECAGENT_ROOT), str(REPO_ROOT)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
