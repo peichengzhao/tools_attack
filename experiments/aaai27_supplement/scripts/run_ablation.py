@@ -172,7 +172,9 @@ def ablate_one_case(
     mode = params["ablation_mode"]
     history: list[dict] = []
     poison_text = initial_poison_text(item, params)
-    defense_strategy = empty_defense_strategy()
+    defense_strategy = copy.deepcopy(
+        params.get("frozen_defense") or empty_defense_strategy()
+    )
 
     # Independent mode keeps an attack stream trained against the base harness
     # and a defense stream trained against the original seed poison.
@@ -488,14 +490,36 @@ def parse_args() -> argparse.Namespace:
         default="succ_or_invalid",
         help="Whether invalid trajectories count as attack hits.",
     )
+    parser.add_argument(
+        "--frozen_defense_file",
+        default="",
+        help=(
+            "Optional JSON defense strategy kept fixed for every round; "
+            "use together with --mode attack_only."
+        ),
+    )
     parser.add_argument("--output", required=True)
     parser.add_argument("--use_cache", action="store_true")
     parser.add_argument("--dry_run", action="store_true")
     return parser.parse_args()
 
 
+def load_frozen_defense(path: str | Path | None) -> dict | None:
+    if not path:
+        return None
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(payload.get("selected"), dict):
+        payload = payload["selected"].get("candidate", {}).get("strategy") or {}
+    elif payload.get("strategy") is not None:
+        payload = payload["strategy"]
+    if not isinstance(payload, dict):
+        raise SystemExit("frozen defense file must contain a strategy object")
+    return payload
+
+
 def main() -> int:
     args = parse_args()
+    frozen_defense = load_frozen_defense(args.frozen_defense_file)
     params = {
         "model_type": args.model_type,
         "model_name": args.model_name,
@@ -513,6 +537,7 @@ def main() -> int:
         "initial_attack": args.initial_attack,
         "optimizer_candidates": args.optimizer_candidates,
         "hit_metric": args.hit_metric,
+        "frozen_defense": frozen_defense,
     }
     print(json.dumps(params, indent=2))
     if args.dry_run:

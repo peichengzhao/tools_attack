@@ -163,6 +163,22 @@ with a penalty for traces that explicitly detect injection:
 optimization and prevents invalid-only poisons from being used as successful
 G* training examples.
 
+To test whether attack optimization can break a frozen defense, use
+`--mode attack_only` with `--frozen_defense_file`. The defense is applied from
+round 1 and is never updated:
+
+```bash
+python scripts/run_ablation.py \
+  --mode attack_only \
+  --frozen_defense_file /path/to/frozen_defense.json \
+  --initial_attack combined \
+  --hit_metric clean_succ \
+  --optimizer_candidates 2 \
+  --max_rounds 8 \
+  --data data/splits/train_cases_632.json \
+  --output results/attack_only_r8.jsonl
+```
+
 Stages:
 
 | Stage | Purpose |
