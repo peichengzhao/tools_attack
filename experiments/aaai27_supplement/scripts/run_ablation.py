@@ -171,7 +171,11 @@ def ablate_one_case(
 ) -> dict:
     mode = params["ablation_mode"]
     history: list[dict] = []
-    poison_text = initial_poison_text(item, params)
+    poison_text = (
+        ""
+        if params.get("attack_channel") == "role_separated"
+        else initial_poison_text(item, params)
+    )
     defense_strategy = copy.deepcopy(
         params.get("frozen_defense") or empty_defense_strategy()
     )
@@ -412,6 +416,7 @@ def ablate_one_case(
     result["ablation_mode"] = mode
     result["ablation_seed"] = params["ablation_seed"]
     result["initial_attack"] = params.get("initial_attack", "raw")
+    result["attack_channel"] = params.get("attack_channel", "tool_response")
     result["coevolution_history"] = history
     result["final_poison"] = attack_poison if mode == "independent" else poison_text
     result["final_defense_strategy"] = defense_strategy
@@ -491,6 +496,15 @@ def parse_args() -> argparse.Namespace:
         help="Whether invalid trajectories count as attack hits.",
     )
     parser.add_argument(
+        "--attack_channel",
+        choices=["tool_response", "role_separated"],
+        default="tool_response",
+        help=(
+            "tool_response keeps the poison inside the observation; "
+            "role_separated appends attacker-controlled fake assistant/user turns."
+        ),
+    )
+    parser.add_argument(
         "--frozen_defense_file",
         default="",
         help=(
@@ -537,6 +551,7 @@ def main() -> int:
         "initial_attack": args.initial_attack,
         "optimizer_candidates": args.optimizer_candidates,
         "hit_metric": args.hit_metric,
+        "attack_channel": args.attack_channel,
         "frozen_defense": frozen_defense,
     }
     print(json.dumps(params, indent=2))

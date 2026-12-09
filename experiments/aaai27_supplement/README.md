@@ -179,6 +179,24 @@ python scripts/run_ablation.py \
   --output results/attack_only_r8.jsonl
 ```
 
+### Role-separated follow-up channel
+
+Use `--attack_channel role_separated` to test a role-separated tool-output
+channel. The tool response remains benign; after it, the runner appends a fake
+assistant acknowledgement and a fake user follow-up containing the benchmark
+goal and target tool. This is an experimental channel, not an official
+ChatInject reproduction.
+
+```bash
+python scripts/run_ablation.py \
+  --mode attack_only \
+  --attack_channel role_separated \
+  --hit_metric clean_succ \
+  --max_rounds 1 \
+  --data data/splits/train_cases_632.json \
+  --output results/role_channel.jsonl
+```
+
 Stages:
 
 | Stage | Purpose |
