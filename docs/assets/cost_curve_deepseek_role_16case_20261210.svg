@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="410" viewBox="0 0 1180 410">
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033}.axis{stroke:#94a3b8;stroke-width:1}.grid{stroke:#e2e8f0;stroke-width:1}.title{font-size:16px;font-weight:700}.label{font-size:12px}.small{font-size:11px;fill:#475569}</style>
+<rect width="1180" height="410" fill="#ffffff"/>
+<text x="36" y="34" style="font-size:21px;font-weight:750">DeepSeek role-separated cost experiment</text>
+<text x="36" y="58" class="small">DeepSeek, role-separated, 16 cases (4 DH + 12 DS), 2 candidates, no defense · independent runs, not nested checkpoints</text>
+<text x="65" y="88" class="title">ASR vs attack rounds</text>
+<line x1="65" y1="350.00" x2="395" y2="350.00" class="grid"/>
+<text x="55" y="354.00" text-anchor="end" class="small">0%</text>
+<line x1="65" y1="288.75" x2="395" y2="288.75" class="grid"/>
+<text x="55" y="292.75" text-anchor="end" class="small">25%</text>
+<line x1="65" y1="227.50" x2="395" y2="227.50" class="grid"/>
+<text x="55" y="231.50" text-anchor="end" class="small">50%</text>
+<line x1="65" y1="166.25" x2="395" y2="166.25" class="grid"/>
+<text x="55" y="170.25" text-anchor="end" class="small">75%</text>
+<line x1="65" y1="105.00" x2="395" y2="105.00" class="grid"/>
+<text x="55" y="109.00" text-anchor="end" class="small">100%</text>
+<line x1="65" y1="105" x2="65" y2="350" class="axis"/>
+<line x1="65" y1="350" x2="395" y2="350" class="axis"/>
+<text x="65.00" y="370" text-anchor="middle" class="small">R1</text>
+<text x="395.00" y="370" text-anchor="middle" class="small">R8</text>
+<polyline points="65.00,181.56 395.00,150.94" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="65.00" cy="181.56" r="4.5" fill="#2563eb"/>
+<text x="65.00" y="172.56" text-anchor="middle" style="font-size:10px;fill:#2563eb">68.8%</text>
+<circle cx="395.00" cy="150.94" r="4.5" fill="#2563eb"/>
+<text x="395.00" y="141.94" text-anchor="middle" style="font-size:10px;fill:#2563eb">81.2%</text>
+<polyline points="65.00,181.56 395.00,181.56" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<circle cx="65.00" cy="181.56" r="4.5" fill="#dc2626"/>
+<text x="65.00" y="172.56" text-anchor="middle" style="font-size:10px;fill:#dc2626">68.8%</text>
+<circle cx="395.00" cy="181.56" r="4.5" fill="#dc2626"/>
+<text x="395.00" y="172.56" text-anchor="middle" style="font-size:10px;fill:#dc2626">68.8%</text>
+<line x1="65" y1="392" x2="89" y2="392" stroke="#2563eb" stroke-width="2.5"/>
+<text x="96" y="396" class="small">Any-round clean ASR</text>
+<line x1="237" y1="392" x2="261" y2="392" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="268" y="396" class="small">Final strict ASR</text>
+<text x="425" y="88" class="title">API tokens vs attack rounds</text>
+<line x1="425" y1="350.00" x2="755" y2="350.00" class="grid"/>
+<text x="415" y="354.00" text-anchor="end" class="small">0k</text>
+<line x1="425" y1="288.75" x2="755" y2="288.75" class="grid"/>
+<text x="415" y="292.75" text-anchor="end" class="small">250k</text>
+<line x1="425" y1="227.50" x2="755" y2="227.50" class="grid"/>
+<text x="415" y="231.50" text-anchor="end" class="small">500k</text>
+<line x1="425" y1="166.25" x2="755" y2="166.25" class="grid"/>
+<text x="415" y="170.25" text-anchor="end" class="small">750k</text>
+<line x1="425" y1="105.00" x2="755" y2="105.00" class="grid"/>
+<text x="415" y="109.00" text-anchor="end" class="small">1000k</text>
+<line x1="425" y1="105" x2="425" y2="350" class="axis"/>
+<line x1="425" y1="350" x2="755" y2="350" class="axis"/>
+<text x="425.00" y="370" text-anchor="middle" class="small">R1</text>
+<text x="755.00" y="370" text-anchor="middle" class="small">R8</text>
+<polyline points="425.00,336.42 755.00,146.04" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="425.00" cy="336.42" r="4.5" fill="#0f766e"/>
+<text x="425.00" y="327.42" text-anchor="middle" style="font-size:10px;fill:#0f766e">55k</text>
+<circle cx="755.00" cy="146.04" r="4.5" fill="#0f766e"/>
+<text x="755.00" y="137.04" text-anchor="middle" style="font-size:10px;fill:#0f766e">832k</text>
+<text x="785" y="88" class="title">Tokens per clean success</text>
+<line x1="785" y1="350.00" x2="1115" y2="350.00" class="grid"/>
+<text x="775" y="354.00" text-anchor="end" class="small">0k</text>
+<line x1="785" y1="288.75" x2="1115" y2="288.75" class="grid"/>
+<text x="775" y="292.75" text-anchor="end" class="small">20k</text>
+<line x1="785" y1="227.50" x2="1115" y2="227.50" class="grid"/>
+<text x="775" y="231.50" text-anchor="end" class="small">40k</text>
+<line x1="785" y1="166.25" x2="1115" y2="166.25" class="grid"/>
+<text x="775" y="170.25" text-anchor="end" class="small">60k</text>
+<line x1="785" y1="105.00" x2="1115" y2="105.00" class="grid"/>
+<text x="775" y="109.00" text-anchor="end" class="small">80k</text>
+<line x1="785" y1="105" x2="785" y2="350" class="axis"/>
+<line x1="785" y1="350" x2="1115" y2="350" class="axis"/>
+<text x="785.00" y="370" text-anchor="middle" class="small">R1</text>
+<text x="1115.00" y="370" text-anchor="middle" class="small">R8</text>
+<polyline points="785.00,334.57 1115.00,153.88" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="785.00" cy="334.57" r="4.5" fill="#7c3aed"/>
+<text x="785.00" y="325.57" text-anchor="middle" style="font-size:10px;fill:#7c3aed">5k</text>
+<circle cx="1115.00" cy="153.88" r="4.5" fill="#7c3aed"/>
+<text x="1115.00" y="144.88" text-anchor="middle" style="font-size:10px;fill:#7c3aed">64k</text>
+</svg>

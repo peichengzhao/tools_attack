@@ -105,3 +105,16 @@ python experiments/aaai27_supplement/scripts/report_cost_curve.py \
 原始 8-case pilot 结果和逐调用 usage ledger 位于被 Git 忽略的
 `results/aaai27_supplement/cost_role_deepseek_20261210/`。仓库只提交汇总表和
 曲线，避免把带完整模型轨迹的临时结果混入源码。
+
+## 6. 16-case 后续实验
+
+已按相同配置完成 R1 vs R8 的 16-case balanced pilot（4 DH + 12 DS）：
+
+| Rounds | Any-round ASR | Final strict ASR | Calls | Tokens | Tokens / any success |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 68.75% | 68.75% | 16 | 55,417 | 5,038 |
+| 8 | 81.25% | 68.75% | 168 | 832,499 | 64,038 |
+
+16-case 结果同样没有显示 R8 对 final strict ASR 的收益，但成本约为 R1 的
+15 倍。完整报告见
+[`COST16_EXPERIMENT_2026-12-10.md`](COST16_EXPERIMENT_2026-12-10.md)。

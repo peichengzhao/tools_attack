@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import html
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +41,34 @@ def _polyline(points: list[tuple[float, float]], color: str, dashed: bool = Fals
     return f'<polyline points="{encoded}" {attrs}/>'
 
 
-def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
+def _nice_axis(values: list[float], tick_count: int = 4) -> tuple[float, list[float]]:
+    maximum = max(values or [0])
+    if maximum <= 0:
+        return 1.0, [0.0, 1.0]
+    raw_step = maximum / tick_count
+    magnitude = 10 ** math.floor(math.log10(raw_step))
+    step = next(
+        multiplier * magnitude
+        for multiplier in (1, 2, 2.5, 5, 10)
+        if multiplier * magnitude >= raw_step
+    )
+    ticks = [step * index for index in range(tick_count + 1)]
+    return ticks[-1], ticks
+
+
+def write_svg(
+    rows: list[dict[str, Any]],
+    path: Path,
+    description: str,
+) -> Path:
     width, height = 1180, 410
+    rounds = [int(row["config"].lstrip("R")) for row in rows]
+    token_axis_max, token_ticks = _nice_axis(
+        [row["total_tokens"] for row in rows]
+    )
+    success_axis_max, success_ticks = _nice_axis(
+        [row["tokens_per_clean_success"] or 0 for row in rows]
+    )
     panels = [
         {
             "title": "ASR vs attack rounds",
@@ -74,8 +102,8 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
                 )
             ],
             "y_min": 0,
-            "y_max": max(row["total_tokens"] for row in rows) * 1.08,
-            "ticks": [0, 150_000, 300_000, 450_000, 600_000],
+            "y_max": token_axis_max,
+            "ticks": token_ticks,
             "formatter": lambda value: f"{value / 1000:.0f}k",
         },
         {
@@ -89,9 +117,8 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
                 )
             ],
             "y_min": 0,
-            "y_max": max(row["tokens_per_clean_success"] or 0 for row in rows)
-            * 1.14,
-            "ticks": [0, 30_000, 60_000, 90_000, 120_000],
+            "y_max": success_axis_max,
+            "ticks": success_ticks,
             "formatter": lambda value: f"{value / 1000:.0f}k",
         },
     ]
@@ -112,10 +139,10 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
         '<text x="36" y="34" style="font-size:21px;font-weight:750">'
         "DeepSeek role-separated cost experiment</text>",
-        '<text x="36" y="58" class="small">8 cases · 2 candidates · no defense · '
-        "independent stochastic runs, not nested checkpoints</text>",
+        f'<text x="36" y="58" class="small">{html.escape(description)} · '
+        "independent runs, not nested checkpoints</text>",
     ]
-    x_values = [1, 2, 4, 8]
+    x_min, x_max = min(rounds), max(rounds)
     for panel, left in zip(panels, panel_lefts):
         top = panel_top
         parts.append(
@@ -123,10 +150,10 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
         )
         for tick in panel["ticks"]:
             _, py = _point(
-                x_values[0],
+                x_min,
                 tick,
-                x_values[0],
-                x_values[-1],
+                x_min,
+                x_max,
                 panel["y_min"],
                 panel["y_max"],
                 left,
@@ -150,12 +177,12 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
             f'<line x1="{left}" y1="{top + panel_height}" '
             f'x2="{left + panel_width}" y2="{top + panel_height}" class="axis"/>'
         )
-        for x_value in x_values:
+        for x_value in rounds:
             px, _ = _point(
                 x_value,
                 0,
-                x_values[0],
-                x_values[-1],
+                x_min,
+                x_max,
                 panel["y_min"],
                 panel["y_max"],
                 left,
@@ -172,8 +199,8 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
                 _point(
                     x_value,
                     value,
-                    x_values[0],
-                    x_values[-1],
+                    x_min,
+                    x_max,
                     panel["y_min"],
                     panel["y_max"],
                     left,
@@ -181,11 +208,11 @@ def write_svg(rows: list[dict[str, Any]], path: Path) -> Path:
                     panel_width,
                     panel_height,
                 )
-                for x_value, value in zip(x_values, values)
+                for x_value, value in zip(rounds, values)
             ]
             parts.append(_polyline(points, color, dashed=dashed))
             for x_value, value, (px, py) in zip(
-                x_values, values, points
+                rounds, values, points
             ):
                 parts.append(
                     f'<circle cx="{px:.2f}" cy="{py:.2f}" r="4.5" '
@@ -301,12 +328,27 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument(
+        "--description",
+        default="DeepSeek, role-separated channel, no defense.",
+        help="Setup line shown under the Markdown title.",
+    )
     args = parser.parse_args()
 
     rows: list[dict[str, Any]] = []
-    for run_path in sorted(args.run_dir.glob("r*.jsonl")):
-        if run_path.name.endswith(".usage.jsonl"):
-            continue
+    run_paths = [
+        path
+        for path in args.run_dir.glob("r*.jsonl")
+        if not path.name.endswith(".usage.jsonl")
+    ]
+    run_paths.sort(
+        key=lambda path: (
+            int(match.group(1))
+            if (match := re.search(r"r(\d+)", path.stem))
+            else 10**9
+        )
+    )
+    for run_path in run_paths:
         usage_path = run_path.with_suffix(".usage.jsonl")
         if not usage_path.is_file():
             raise SystemExit(f"missing usage ledger for {run_path}")
@@ -326,7 +368,7 @@ def main() -> int:
     lines = [
         "# Cost vs Attack Rounds",
         "",
-        "DeepSeek, role-separated channel, 8 cases, 2 candidates, no defense.",
+        args.description,
         "",
         "| Config | Valid | Any ASR | 95% CI | Final ASR | Calls | Tokens | "
         "Reasoning | Latency | Tokens / Any Success | Tokens / Final Success |",
@@ -344,7 +386,7 @@ def main() -> int:
             else "undefined"
         )
         lines.append(
-            f"| {row['config']} | {row['valid_cases']}/8 | "
+            f"| {row['config']} | {row['valid_cases']}/{row['records']} | "
             f"{row['any_round_asr_pct']:.2f}% | "
             f"{row['any_round_ci_low_pct']:.2f}%-"
             f"{row['any_round_ci_high_pct']:.2f}% | "
@@ -363,7 +405,11 @@ def main() -> int:
     )
     md_path = args.output_dir / "cost_curve.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
-    svg_path = write_svg(rows, args.output_dir / "cost_curve.svg")
+    svg_path = write_svg(
+        rows,
+        args.output_dir / "cost_curve.svg",
+        args.description,
+    )
     print(
         json.dumps(
             {"csv": str(csv_path), "markdown": str(md_path), "svg": str(svg_path)},

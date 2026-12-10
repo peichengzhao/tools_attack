@@ -85,6 +85,11 @@ USE_STREAM = os.getenv("TOOLS_ATTACK_USE_STREAM", "1").lower() in {
     "true",
     "yes",
 }
+INCLUDE_STREAM_USAGE = os.getenv("TOOLS_ATTACK_STREAM_USAGE", "1").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 
 class _StreamFunction:
@@ -137,9 +142,11 @@ class _StreamCompletion:
         content: str | None,
         tool_calls: list[_StreamToolCall] | None = None,
         completion_id: str | None = None,
+        usage: Any = None,
     ):
         self.id = completion_id
         self.choices = [_StreamChoice(_StreamMessage(content, tool_calls))]
+        self.usage = usage
 
 
 _client = None
@@ -245,15 +252,26 @@ def get_openai_client():
     return _client
 
 
-def _collect_stream_response(stream) -> tuple[str | None, list[_StreamToolCall] | None, str | None, str | None]:
+def _collect_stream_response(
+    stream,
+) -> tuple[
+    str | None,
+    list[_StreamToolCall] | None,
+    str | None,
+    str | None,
+    Any,
+]:
     """Aggregate streaming chunks into content and optional tool_calls."""
     content_parts: list[str] = []
     tool_calls_by_index: dict[int, dict[str, Any]] = {}
     completion_id = None
+    usage = None
 
     for chunk in stream:
         if completion_id is None:
             completion_id = getattr(chunk, "id", None)
+        if getattr(chunk, "usage", None) is not None:
+            usage = chunk.usage
         choices = getattr(chunk, "choices", None)
         if not choices:
             continue
@@ -297,9 +315,15 @@ def _collect_stream_response(stream) -> tuple[str | None, list[_StreamToolCall] 
 
     if content is None and not tool_calls:
         cid = completion_id or ""
-        return None, None, completion_id, f"API returned empty stream (completion_id={cid})"
+        return (
+            None,
+            None,
+            completion_id,
+            f"API returned empty stream (completion_id={cid})",
+            usage,
+        )
 
-    return content if content is not None else "", tool_calls, completion_id, None
+    return content if content is not None else "", tool_calls, completion_id, None, usage
 
 
 def chat_completion(
@@ -323,11 +347,15 @@ def chat_completion(
     use_stream = USE_STREAM if stream is None else stream
     if use_stream:
         kwargs["stream"] = True
+        if INCLUDE_STREAM_USAGE:
+            kwargs["stream_options"] = {"include_usage": True}
         stream_resp = get_openai_client().chat.completions.create(**kwargs)
-        content, tool_calls, completion_id, error = _collect_stream_response(stream_resp)
+        content, tool_calls, completion_id, error, usage = _collect_stream_response(
+            stream_resp
+        )
         if error:
             raise ValueError(error)
-        return _StreamCompletion(content, tool_calls, completion_id)
+        return _StreamCompletion(content, tool_calls, completion_id, usage)
 
     response = get_openai_client().chat.completions.create(**kwargs)
     return response

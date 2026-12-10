@@ -335,3 +335,17 @@ adaptive defense
 
 完整设置、分层结果、图表和复现命令见
 [`COST_EXPERIMENT_2026-12-10.md`](COST_EXPERIMENT_2026-12-10.md)。
+
+### 16-case 验证（同日）
+
+在独立的 16-case balanced pilot（4 DH + 12 DS）上完成 R1 vs R8：
+
+| Rounds | Any-round ASR | Final strict ASR | Calls | Tokens |
+|---:|---:|---:|---:|---:|
+| 1 | 68.75% | 68.75% | 16 | 55,417 |
+| 8 | 81.25% | 68.75% | 168 | 832,499 |
+
+R8 的 any-round ASR 增加 12.5 个百分点，但 final strict ASR 不变，token 成本
+约为 R1 的 15 倍；配对差异也不显著。下一阶段应优先重复 seed 和优化 DH
+攻击构造，而不是继续增加轮数。完整结果见
+[`COST16_EXPERIMENT_2026-12-10.md`](COST16_EXPERIMENT_2026-12-10.md)。

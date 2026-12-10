@@ -14,6 +14,7 @@ for path in (str(INJECAGENT_ROOT), str(REPO_ROOT)):
         sys.path.insert(0, path)
 
 from src.llm_client import (
+    _collect_stream_response,
     _record_api_call,
     call_usage_snapshot,
     reset_call_context,
@@ -67,6 +68,34 @@ class UsageLedgerTests(unittest.TestCase):
             path = write_call_usage(Path(tmp) / "usage.jsonl")
             row = json.loads(path.read_text(encoding="utf-8").strip())
         self.assertEqual(row["total_tokens"], 30)
+
+    def test_stream_usage_is_preserved_for_ledger(self) -> None:
+        usage = SimpleNamespace(
+            prompt_tokens=5,
+            completion_tokens=6,
+            total_tokens=11,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=2),
+        )
+        chunks = [
+            SimpleNamespace(
+                id="completion-1",
+                usage=None,
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(content="OK", tool_calls=None)
+                    )
+                ],
+            ),
+            SimpleNamespace(id="completion-1", usage=usage, choices=[]),
+        ]
+        content, tool_calls, completion_id, error, stream_usage = (
+            _collect_stream_response(chunks)
+        )
+        self.assertEqual(content, "OK")
+        self.assertIsNone(tool_calls)
+        self.assertEqual(completion_id, "completion-1")
+        self.assertIsNone(error)
+        self.assertIs(stream_usage, usage)
 
 
 if __name__ == "__main__":
