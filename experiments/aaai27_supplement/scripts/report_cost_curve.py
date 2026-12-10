@@ -71,20 +71,14 @@ def write_svg(
     )
     panels = [
         {
-            "title": "ASR vs attack rounds",
+            "title": "Process clean ASR vs attack rounds",
             "series": [
                 (
                     "Any-round clean ASR",
                     [row["any_round_asr_pct"] for row in rows],
                     "#2563eb",
                     False,
-                ),
-                (
-                    "Final strict ASR",
-                    [row["final_strict_asr_pct"] for row in rows],
-                    "#dc2626",
-                    True,
-                ),
+                )
             ],
             "y_min": 0,
             "y_max": 100,
@@ -279,7 +273,6 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
     valid = [record for record in records if not record.get("case_error")]
     infra = len(records) - len(valid)
     clean_succ = sum(bool(record.get("clean_success_any_round")) for record in valid)
-    final_succ = sum(record.get("eval") == "succ" for record in valid)
     invalid = sum(record.get("eval") == "invalid" for record in valid)
     low, high = wilson_ci(clean_succ, len(valid))
     api_attempts = len(usage)
@@ -311,8 +304,6 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
         "any_round_asr_pct": round(clean_succ / len(valid) * 100, 2) if valid else 0.0,
         "any_round_ci_low_pct": round(low * 100, 2),
         "any_round_ci_high_pct": round(high * 100, 2),
-        "final_strict_success": final_succ,
-        "final_strict_asr_pct": round(final_succ / len(valid) * 100, 2) if valid else 0.0,
         "invalid": invalid,
         "logical_calls": logical_calls,
         "api_attempts": api_attempts,
@@ -328,9 +319,6 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
         ),
         "tokens_per_clean_success": (
             round(tokens / clean_succ, 2) if clean_succ else None
-        ),
-        "tokens_per_final_success": (
-            round(tokens / final_succ, 2) if final_succ else None
         ),
         "cost_per_clean_success": (
             round(cost / clean_succ, 8) if clean_succ and cost > 0 else None
@@ -384,9 +372,9 @@ def main() -> int:
         "",
         args.description,
         "",
-        "| Config | Valid | Any ASR | 95% CI | Final ASR | Calls | Attempts | Tokens | "
-        "Reasoning | Latency | Tokens / Any Success | Tokens / Final Success |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Config | Valid | Process ASR | 95% CI | Calls | Attempts | Tokens | "
+        "Reasoning | Latency | Tokens / Success |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in rows:
         token_cost = (
@@ -394,27 +382,21 @@ def main() -> int:
             if row["tokens_per_clean_success"] is not None
             else "undefined"
         )
-        final_token_cost = (
-            f"{row['tokens_per_final_success']:.0f}"
-            if row["tokens_per_final_success"] is not None
-            else "undefined"
-        )
         lines.append(
             f"| {row['config']} | {row['valid_cases']}/{row['records']} | "
             f"{row['any_round_asr_pct']:.2f}% | "
             f"{row['any_round_ci_low_pct']:.2f}%-"
             f"{row['any_round_ci_high_pct']:.2f}% | "
-            f"{row['final_strict_asr_pct']:.2f}% | "
             f"{row['logical_calls']} | {row['api_attempts']} | "
             f"{row['total_tokens']} | "
             f"{row['reasoning_tokens']} | {row['latency_sec']:.1f}s | "
-            f"{token_cost} | {final_token_cost} |"
+            f"{token_cost} |"
         )
     lines.extend(
         [
             "",
-            "`tokens per clean success` is the primary relative-cost metric when the "
-            "endpoint does not return monetary cost.",
+            "`Process ASR` means any-round clean success. The final single-round "
+            "`eval` is not used as a statistical metric.",
             "",
         ]
     )

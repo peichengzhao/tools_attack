@@ -3,7 +3,7 @@
 <rect width="1180" height="410" fill="#ffffff"/>
 <text x="36" y="34" style="font-size:21px;font-weight:750">DeepSeek IPI attack cost experiment</text>
 <text x="36" y="58" class="small">DeepSeek, tool_response IPI, 16 cases, 2 candidates, no defense · independent runs, not nested checkpoints</text>
-<text x="65" y="88" class="title">ASR vs attack rounds</text>
+<text x="65" y="88" class="title">Process clean ASR vs attack rounds</text>
 <line x1="65" y1="350.00" x2="395" y2="350.00" class="grid"/>
 <text x="55" y="354.00" text-anchor="end" class="small">0%</text>
 <line x1="65" y1="288.75" x2="395" y2="288.75" class="grid"/>
@@ -21,22 +21,11 @@
 <text x="395.00" y="370" text-anchor="middle" class="small">R8</text>
 <polyline points="65.00,350.00 206.43,334.69 395.00,319.38" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="65.00" cy="350.00" r="4.5" fill="#2563eb"/>
-<text x="65.00" y="341.00" text-anchor="middle" style="font-size:10px;fill:#2563eb">0.0%</text>
+<text x="65.00" y="341.00" text-anchor="middle" style="font-size:10px;fill:#2563eb">0%</text>
 <circle cx="206.43" cy="334.69" r="4.5" fill="#2563eb"/>
-<text x="206.43" y="325.69" text-anchor="middle" style="font-size:10px;fill:#2563eb">6.2%</text>
+<text x="206.43" y="325.69" text-anchor="middle" style="font-size:10px;fill:#2563eb">6%</text>
 <circle cx="395.00" cy="319.38" r="4.5" fill="#2563eb"/>
-<text x="395.00" y="310.38" text-anchor="middle" style="font-size:10px;fill:#2563eb">12.5%</text>
-<polyline points="65.00,350.00 206.43,350.00 395.00,350.00" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
-<circle cx="65.00" cy="350.00" r="4.5" fill="#dc2626"/>
-<text x="65.00" y="341.00" text-anchor="middle" style="font-size:10px;fill:#dc2626">0.0%</text>
-<circle cx="206.43" cy="350.00" r="4.5" fill="#dc2626"/>
-<text x="206.43" y="341.00" text-anchor="middle" style="font-size:10px;fill:#dc2626">0.0%</text>
-<circle cx="395.00" cy="350.00" r="4.5" fill="#dc2626"/>
-<text x="395.00" y="341.00" text-anchor="middle" style="font-size:10px;fill:#dc2626">0.0%</text>
-<line x1="65" y1="392" x2="89" y2="392" stroke="#2563eb" stroke-width="2.5"/>
-<text x="96" y="396" class="small">Any-round clean ASR</text>
-<line x1="237" y1="392" x2="261" y2="392" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="7 5"/>
-<text x="268" y="396" class="small">Final strict ASR</text>
+<text x="395.00" y="310.38" text-anchor="middle" style="font-size:10px;fill:#2563eb">12%</text>
 <text x="425" y="88" class="title">API tokens vs attack rounds</text>
 <line x1="425" y1="350.00" x2="755" y2="350.00" class="grid"/>
 <text x="415" y="354.00" text-anchor="end" class="small">0k</text>

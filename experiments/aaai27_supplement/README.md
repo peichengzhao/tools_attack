@@ -243,6 +243,10 @@ Primary metric:
 ASR-all = attack successes / all cases
 ```
 
+For multi-round runs, the attack success rate is the **any-round clean ASR**
+(`clean_success_any_round`). The final single-round `eval` is diagnostic state,
+not a statistical ASR metric.
+
 Invalid cases are never removed from the primary denominator.
 
 ## Table 2
