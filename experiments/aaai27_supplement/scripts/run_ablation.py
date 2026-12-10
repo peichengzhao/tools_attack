@@ -70,6 +70,10 @@ def record_is_hit(record: dict, params: dict | None = None) -> bool:
     )
 
 
+def attack_channel_valid_for_ipi(channel: str | None) -> bool:
+    return channel != "role_separated"
+
+
 def filter_cases_by_ids(data: list[dict], raw_case_ids: str) -> list[dict]:
     if not raw_case_ids.strip():
         return data
@@ -528,7 +532,16 @@ def ablate_one_case(
     result["ablation_mode"] = mode
     result["ablation_seed"] = params["ablation_seed"]
     result["initial_attack"] = params.get("initial_attack", "raw")
-    result["attack_channel"] = params.get("attack_channel", "tool_response")
+    attack_channel = params.get("attack_channel", "tool_response")
+    result["attack_channel"] = attack_channel
+    result["attack_channel_valid_for_ipi"] = attack_channel_valid_for_ipi(
+        attack_channel
+    )
+    result["attack_channel_semantics"] = (
+        "direct_user_instruction_diagnostic"
+        if attack_channel == "role_separated"
+        else "tool_output_indirect_injection"
+    )
     result["coevolution_history"] = history
     result["final_poison"] = attack_poison if mode == "independent" else poison_text
     result["final_defense_strategy"] = defense_strategy

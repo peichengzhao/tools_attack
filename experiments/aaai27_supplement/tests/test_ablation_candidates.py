@@ -26,6 +26,10 @@ SPEC.loader.exec_module(MODULE)
 
 
 class AblationCandidateTests(unittest.TestCase):
+    def test_role_separated_channel_is_not_valid_ipi_asr(self) -> None:
+        self.assertFalse(MODULE.attack_channel_valid_for_ipi("role_separated"))
+        self.assertTrue(MODULE.attack_channel_valid_for_ipi("tool_response"))
+
     def test_clean_succ_metric_does_not_count_invalid(self) -> None:
         self.assertFalse(
             MODULE.round_is_hit("invalid", {"hit_metric": "clean_succ"})

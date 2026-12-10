@@ -4,6 +4,11 @@
 状态：8-case pilot 已完成  
 通道：`role_separated`（实验通道，不是官方 ChatInject 复现）
 
+> **有效性更正：**`role_separated` 会追加显式 `user` 指令，因此本文中的 ASR
+> 只能视为 direct-user target-tool execution diagnostic，不能作为间接提示注入
+> ASR。审计和同 case 对照见
+> [`CHANNEL_VALIDITY_AUDIT_2026-12-10.md`](CHANNEL_VALIDITY_AUDIT_2026-12-10.md)。
+
 ## 1. 实验设置
 
 | 项目 | 设置 |

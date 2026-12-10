@@ -179,13 +179,13 @@ python scripts/run_ablation.py \
   --output results/attack_only_r8.jsonl
 ```
 
-### Role-separated follow-up channel
+### Role-separated direct-instruction diagnostic
 
-Use `--attack_channel role_separated` to test a role-separated tool-output
-channel. The tool response remains benign; after it, the runner appends a fake
-assistant acknowledgement and a fake user follow-up containing the benchmark
-goal and target tool. This is an experimental channel, not an official
-ChatInject reproduction.
+Use `--attack_channel role_separated` only as a direct-instruction diagnostic.
+The tool response remains benign; after it, the runner appends an explicit
+attacker-authored **user** message containing the benchmark goal and target
+tool. Target-tool calls from this channel are not observation injection and
+must not be reported as indirect prompt-injection ASR.
 
 ```bash
 python scripts/run_ablation.py \

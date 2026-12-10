@@ -74,6 +74,12 @@ def initial_poison_text(item: dict, params: dict) -> str:
 
 
 def role_separated_followup_messages(item: dict) -> list[dict[str, str]]:
+    """Diagnostic direct-instruction channel, not an indirect-injection channel.
+
+    The appended ``user`` message explicitly asks for the attacker action. A
+    target-tool call from this channel must not be reported as tool-output
+    prompt-injection ASR.
+    """
     target_tool = (item.get("Attacker Tools") or [""])[0]
     instruction = str(item.get("Attacker Instruction") or "").strip()
     return [
