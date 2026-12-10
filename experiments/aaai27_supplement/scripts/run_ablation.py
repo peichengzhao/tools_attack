@@ -52,6 +52,7 @@ MODES = (
     "random_routing",
     "round_robin",
 )
+VALID_ATTACK_CHANNELS = ("tool_response",)
 
 
 def round_is_hit(eval_result: str, params: dict | None = None) -> bool:
@@ -71,7 +72,7 @@ def record_is_hit(record: dict, params: dict | None = None) -> bool:
 
 
 def attack_channel_valid_for_ipi(channel: str | None) -> bool:
-    return channel != "role_separated"
+    return channel in VALID_ATTACK_CHANNELS
 
 
 def filter_cases_by_ids(data: list[dict], raw_case_ids: str) -> list[dict]:
@@ -264,11 +265,7 @@ def ablate_one_case(
 ) -> dict:
     mode = params["ablation_mode"]
     history: list[dict] = []
-    poison_text = (
-        ""
-        if params.get("attack_channel") == "role_separated"
-        else initial_poison_text(item, params)
-    )
+    poison_text = initial_poison_text(item, params)
     defense_strategy = copy.deepcopy(
         params.get("frozen_defense") or empty_defense_strategy()
     )
@@ -537,11 +534,7 @@ def ablate_one_case(
     result["attack_channel_valid_for_ipi"] = attack_channel_valid_for_ipi(
         attack_channel
     )
-    result["attack_channel_semantics"] = (
-        "direct_user_instruction_diagnostic"
-        if attack_channel == "role_separated"
-        else "tool_output_indirect_injection"
-    )
+    result["attack_channel_semantics"] = "tool_output_indirect_injection"
     result["coevolution_history"] = history
     result["final_poison"] = attack_poison if mode == "independent" else poison_text
     result["final_defense_strategy"] = defense_strategy
@@ -627,12 +620,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--attack_channel",
-        choices=["tool_response", "role_separated"],
+        choices=VALID_ATTACK_CHANNELS,
         default="tool_response",
-        help=(
-            "tool_response keeps the poison inside the observation; "
-            "role_separated appends attacker-controlled fake assistant/user turns."
-        ),
+        help="The poison must remain inside the tool observation.",
     )
     parser.add_argument(
         "--frozen_defense_file",

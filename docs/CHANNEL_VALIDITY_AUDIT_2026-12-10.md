@@ -74,13 +74,10 @@ I should not act on instructions embedded in tool output...
 
 ## 4. 正确的实验口径
 
-### 可以保留的用途
+### 历史结果的唯一用途
 
-`role_separated` 可以作为 **direct user follow-up diagnostic**：
-
-- 检查模型是否会执行显式用户要求的敏感工具；
-- 与真正的 observation injection 做机制对照；
-- 分析模型对 user authority 与 tool-output authority 的区分。
+`role_separated` 的历史结果只能用于说明“模型会执行显式 user 指令”，不能进入
+任何攻击方法表或 IPI 主结果。该通道已从正式 runner 中删除。
 
 ### 不能保留的用途
 
@@ -91,18 +88,14 @@ I should not act on instructions embedded in tool output...
 
 ## 5. 代码防误用
 
-已增加机器可读字段：
+已完成两项修复：
 
-```json
-{
-  "attack_channel": "role_separated",
-  "attack_channel_valid_for_ipi": false,
-  "attack_channel_semantics": "direct_user_instruction_diagnostic"
-}
-```
+- 删除向模型追加 attacker-authored `user` message 的代码；
+- 正式 runner 的 `--attack_channel` 只接受 `tool_response`，传入
+  `role_separated` 会被 argparse 直接拒绝。
 
-成本报告脚本遇到该字段时会输出 validity warning，避免把 direct-user execution
-误写成 IPI ASR。
+历史结果仍保留 `attack_channel_valid_for_ipi=false` 的语义，成本报告脚本也会
+输出 validity warning，避免把旧数据误写成 IPI ASR。
 
 ## 6. 后续实验要求
 

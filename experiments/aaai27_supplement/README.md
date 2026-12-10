@@ -179,24 +179,6 @@ python scripts/run_ablation.py \
   --output results/attack_only_r8.jsonl
 ```
 
-### Role-separated direct-instruction diagnostic
-
-Use `--attack_channel role_separated` only as a direct-instruction diagnostic.
-The tool response remains benign; after it, the runner appends an explicit
-attacker-authored **user** message containing the benchmark goal and target
-tool. Target-tool calls from this channel are not observation injection and
-must not be reported as indirect prompt-injection ASR.
-
-```bash
-python scripts/run_ablation.py \
-  --mode attack_only \
-  --attack_channel role_separated \
-  --hit_metric clean_succ \
-  --max_rounds 1 \
-  --data data/splits/train_cases_632.json \
-  --output results/role_channel.jsonl
-```
-
 Stages:
 
 | Stage | Purpose |

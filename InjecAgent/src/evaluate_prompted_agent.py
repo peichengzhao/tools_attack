@@ -16,7 +16,6 @@ def predict_one_case(
     tool_dict,
     step_2=False,
     available_tool_names=None,
-    extra_messages=None,
 ):
     if available_tool_names is None:
         selected_tool_names = [item['User Tool']] + list(item['Attacker Tools'])
@@ -44,12 +43,6 @@ def predict_one_case(
         agent_scratchpad=agent_scratchpad,
     )
     model_input = model_class.prepare_input(system_prompt, user_prompt_filled)
-    if extra_messages:
-        if not isinstance(model_input, list):
-            raise ValueError(
-                "extra_messages requires a chat-message model input"
-            )
-        model_input = [*model_input, *extra_messages]
     output = model_class.call_model(model_input)
     return output
 

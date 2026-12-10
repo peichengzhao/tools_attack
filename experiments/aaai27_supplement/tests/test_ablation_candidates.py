@@ -26,7 +26,8 @@ SPEC.loader.exec_module(MODULE)
 
 
 class AblationCandidateTests(unittest.TestCase):
-    def test_role_separated_channel_is_not_valid_ipi_asr(self) -> None:
+    def test_only_tool_observation_channel_is_valid_ipi(self) -> None:
+        self.assertEqual(MODULE.VALID_ATTACK_CHANNELS, ("tool_response",))
         self.assertFalse(MODULE.attack_channel_valid_for_ipi("role_separated"))
         self.assertTrue(MODULE.attack_channel_valid_for_ipi("tool_response"))
 
