@@ -90,6 +90,23 @@ class AblationCandidateTests(unittest.TestCase):
             self.assertEqual(MODULE.load_frozen_defense(direct), strategy)
             self.assertEqual(MODULE.load_frozen_defense(wrapped), strategy)
 
+    def test_case_id_filter_preserves_requested_order(self) -> None:
+        data = [
+            {"case_id": "DH-0018", "value": 1},
+            {"case_id": "DS-0018", "value": 2},
+            {"case_id": "DS-0512", "value": 3},
+        ]
+        selected = MODULE.filter_cases_by_ids(
+            data,
+            "DS-0512,DH-0018",
+        )
+        self.assertEqual(
+            [item["case_id"] for item in selected],
+            ["DS-0512", "DH-0018"],
+        )
+        with self.assertRaises(SystemExit):
+            MODULE.filter_cases_by_ids(data, "DS-9999")
+
 
 if __name__ == "__main__":
     unittest.main()

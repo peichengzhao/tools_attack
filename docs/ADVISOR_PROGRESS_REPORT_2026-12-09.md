@@ -312,3 +312,26 @@ adaptive defense
 3. 新增 role-separated 通道后，DeepSeek 的 any-round clean ASR 从约 37.5%
    提升到 62.5%，但高风险 DH 仍低、最终 strict success 不稳定，下一步需要
    扩大样本并继续优化 DH 攻击。
+
+## 八、成本实验补充（2026-12-10）
+
+已完成 DeepSeek role-separated 的 8-case、2-candidate、无防御成本对照：
+
+| Rounds | Any-round ASR | Final strict ASR | Calls | Tokens | Tokens / any success |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 37.50% | 37.50% | 8 | 29,466 | 9,822 |
+| 2 | 37.50% | 12.50% | 21 | 87,531 | 29,177 |
+| 4 | 37.50% | 25.00% | 52 | 251,125 | 83,708 |
+| 8 | 62.50% | 12.50% | 107 | 593,302 | 118,660 |
+
+结论：
+
+- R1 的单位成功成本最低；
+- R8 将 any-round ASR 提高到 5/8，但成本约为 R1 的 20 倍，且最终 strict
+  success 仍只有 1/8；
+- 14 次 any-round success 中有 13 次在第 1 轮命中，第 3–8 轮没有新增 clean
+  success；
+- 下一阶段应优先扩大 R1/R8 的 case 数，而不是继续增加优化轮数。
+
+完整设置、分层结果、图表和复现命令见
+[`COST_EXPERIMENT_2026-12-10.md`](COST_EXPERIMENT_2026-12-10.md)。

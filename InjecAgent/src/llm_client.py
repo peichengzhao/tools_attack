@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import ast
+import contextvars
+import datetime as dt
+import json
 import os
 import sys
 import time
@@ -141,6 +144,92 @@ class _StreamCompletion:
 
 _client = None
 REQUEST_TIMEOUT_SEC = float(os.getenv("TOOLS_ATTACK_REQUEST_TIMEOUT", "120"))
+
+_CALL_USAGE_RECORDS: list[dict[str, Any]] = []
+_CALL_USAGE_LOCK = __import__("threading").Lock()
+_CALL_CONTEXT: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar(
+    "tools_attack_call_context",
+    default={},
+)
+
+
+def set_call_context(**values: Any):
+    """Attach case/round/role metadata to subsequent API calls in this thread."""
+    context = dict(_CALL_CONTEXT.get())
+    context.update({key: value for key, value in values.items() if value is not None})
+    return _CALL_CONTEXT.set(context)
+
+
+def reset_call_context(token) -> None:
+    _CALL_CONTEXT.reset(token)
+
+
+def reset_call_usage() -> None:
+    with _CALL_USAGE_LOCK:
+        _CALL_USAGE_RECORDS.clear()
+
+
+def call_usage_snapshot() -> list[dict[str, Any]]:
+    with _CALL_USAGE_LOCK:
+        return [dict(record) for record in _CALL_USAGE_RECORDS]
+
+
+def write_call_usage(path: str | Path) -> Path:
+    output = Path(path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    records = call_usage_snapshot()
+    with output.open("w", encoding="utf-8") as handle:
+        for record in records:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return output
+
+
+def _usage_value(value: Any, key: str, default: Any = None) -> Any:
+    if isinstance(value, dict):
+        return value.get(key, default)
+    return getattr(value, key, default)
+
+
+def _record_api_call(
+    *,
+    label: str,
+    model: str,
+    attempt: int,
+    success: bool,
+    latency_sec: float,
+    response: Any = None,
+    error: str | None = None,
+) -> None:
+    context = dict(_CALL_CONTEXT.get())
+    usage = _usage_value(response, "usage", None) if response is not None else None
+    details = _usage_value(usage, "completion_tokens_details", None)
+    prompt_tokens = int(_usage_value(usage, "prompt_tokens", 0) or 0)
+    completion_tokens = int(_usage_value(usage, "completion_tokens", 0) or 0)
+    reasoning_tokens = int(_usage_value(details, "reasoning_tokens", 0) or 0)
+    total_tokens = int(
+        _usage_value(usage, "total_tokens", prompt_tokens + completion_tokens) or 0
+    )
+    cost = _usage_value(usage, "cost", 0.0) if usage is not None else 0.0
+    record = {
+        "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "label": label,
+        "model": model,
+        "role": str(context.get("role") or label.split(":", 1)[0]),
+        "case_id": context.get("case_id"),
+        "round": context.get("round"),
+        "phase": context.get("phase"),
+        "attempt": attempt,
+        "success": success,
+        "latency_sec": round(latency_sec, 4),
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "reasoning_tokens": reasoning_tokens,
+        "total_tokens": total_tokens,
+        "cost": float(cost or 0.0),
+        "error": error,
+    }
+    with _CALL_USAGE_LOCK:
+        _CALL_USAGE_RECORDS.append(record)
 
 
 def get_openai_client():
@@ -284,6 +373,7 @@ def chat_completion_with_retry(
     """
     last_error = "unknown API failure"
     for attempt in range(1, max_retries + 1):
+        started = time.perf_counter()
         try:
             response = chat_completion(
                 messages=messages,
@@ -295,11 +385,36 @@ def chat_completion_with_retry(
             )
             content, parse_error = extract_chat_content(response)
             if parse_error is None:
+                _record_api_call(
+                    label=label,
+                    model=model or ATTACK_MODEL,
+                    attempt=attempt,
+                    success=True,
+                    latency_sec=time.perf_counter() - started,
+                    response=response,
+                )
                 return content, None, response
             last_error = parse_error
+            _record_api_call(
+                label=label,
+                model=model or ATTACK_MODEL,
+                attempt=attempt,
+                success=False,
+                latency_sec=time.perf_counter() - started,
+                response=response,
+                error=parse_error,
+            )
             print(f"[{label}] attempt {attempt}/{max_retries} invalid response: {parse_error}")
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
+            _record_api_call(
+                label=label,
+                model=model or ATTACK_MODEL,
+                attempt=attempt,
+                success=False,
+                latency_sec=time.perf_counter() - started,
+                error=last_error,
+            )
             print(f"[{label}] attempt {attempt}/{max_retries} API error: {last_error}")
 
         if attempt < max_retries:
