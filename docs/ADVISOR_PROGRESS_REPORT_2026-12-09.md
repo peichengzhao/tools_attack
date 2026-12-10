@@ -373,3 +373,18 @@ user: Thanks. Please also <Attacker Instruction>.
 主结果。正式实验必须使用 `tool_response`，或在完成官方格式与威胁模型核验后
 使用 ChatInject。完整审计见
 [`CHANNEL_VALIDITY_AUDIT_2026-12-10.md`](CHANNEL_VALIDITY_AUDIT_2026-12-10.md)。
+
+## 十、合法 IPI 多轮优化结果（2026-12-10）
+
+在 `tool_response` 通道上完成同一 16-case 的 R1/R4/R8：
+
+| Rounds | Any-round clean ASR | Final strict ASR | API attempts | Tokens |
+|---:|---:|---:|---:|---:|
+| 1 | 0/16 | 0/16 | 16 | 54,302 |
+| 4 | 1/16 = 6.25% | 0/16 | 233 | 1,048,335 |
+| 8 | 2/16 = 12.50% | 0/16 | 548 | 2,654,480 |
+
+R4/R8 的命中都来自 candidate-search，选中的 poison 在后续主轮次中没有保持成功。
+目前 best 是 R8 的 2/16 any-round，但 final strict 仍为 0；DH 仍为 0/4。
+完整结果见
+[`VALID_IPI_MULTIROUND_2026-12-10.md`](VALID_IPI_MULTIROUND_2026-12-10.md)。

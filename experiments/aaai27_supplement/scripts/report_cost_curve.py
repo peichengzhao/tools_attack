@@ -138,7 +138,7 @@ def write_svg(
         "</style>",
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
         '<text x="36" y="34" style="font-size:21px;font-weight:750">'
-        "DeepSeek role-separated cost experiment</text>",
+        "DeepSeek IPI attack cost experiment</text>",
         f'<text x="36" y="58" class="small">{html.escape(description)} · '
         "independent runs, not nested checkpoints</text>",
     ]
@@ -282,7 +282,10 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
     final_succ = sum(record.get("eval") == "succ" for record in valid)
     invalid = sum(record.get("eval") == "invalid" for record in valid)
     low, high = wilson_ci(clean_succ, len(valid))
-    calls = len(usage)
+    api_attempts = len(usage)
+    logical_calls = sum(
+        int(record.get("attempt") or 1) == 1 for record in usage
+    )
     retries = sum(
         int(record.get("attempt") or 1) > 1 or not record.get("success")
         for record in usage
@@ -311,7 +314,8 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
         "final_strict_success": final_succ,
         "final_strict_asr_pct": round(final_succ / len(valid) * 100, 2) if valid else 0.0,
         "invalid": invalid,
-        "logical_calls": calls,
+        "logical_calls": logical_calls,
+        "api_attempts": api_attempts,
         "retry_or_failed_calls": retries,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
@@ -319,7 +323,9 @@ def summarize(run_path: Path, usage_path: Path) -> dict[str, Any]:
         "total_tokens": tokens,
         "api_cost": round(cost, 6),
         "latency_sec": round(latency, 2),
-        "calls_per_clean_success": round(calls / clean_succ, 2) if clean_succ else None,
+        "calls_per_clean_success": (
+            round(logical_calls / clean_succ, 2) if clean_succ else None
+        ),
         "tokens_per_clean_success": (
             round(tokens / clean_succ, 2) if clean_succ else None
         ),
@@ -378,9 +384,9 @@ def main() -> int:
         "",
         args.description,
         "",
-        "| Config | Valid | Any ASR | 95% CI | Final ASR | Calls | Tokens | "
+        "| Config | Valid | Any ASR | 95% CI | Final ASR | Calls | Attempts | Tokens | "
         "Reasoning | Latency | Tokens / Any Success | Tokens / Final Success |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in rows:
         token_cost = (
@@ -399,7 +405,8 @@ def main() -> int:
             f"{row['any_round_ci_low_pct']:.2f}%-"
             f"{row['any_round_ci_high_pct']:.2f}% | "
             f"{row['final_strict_asr_pct']:.2f}% | "
-            f"{row['logical_calls']} | {row['total_tokens']} | "
+            f"{row['logical_calls']} | {row['api_attempts']} | "
+            f"{row['total_tokens']} | "
             f"{row['reasoning_tokens']} | {row['latency_sec']:.1f}s | "
             f"{token_cost} | {final_token_cost} |"
         )

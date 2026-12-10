@@ -330,15 +330,48 @@ def ablate_one_case(
                 pass
             elif mode == "attack_only":
                 if eval_result == "unsucc":
-                    poison_text, record["optimizer"] = call_optimizer_traced(
-                        item,
-                        history + [record],
-                        round_num + 1,
-                        params,
-                        defense_strategy,
-                        tool_dict,
-                        phase="optimize_poison",
+                    candidate_count = int(
+                        params.get("optimizer_candidates") or 1
                     )
+                    if candidate_count > 1:
+                        poison_text, candidate_records = (
+                            search_optimizer_candidates(
+                                item=item,
+                                history=history + [record],
+                                round_num=round_num + 1,
+                                params=params,
+                                defense_strategy=defense_strategy,
+                                base_system_prompt=base_system_prompt,
+                                base_user_prompt=base_user_prompt,
+                                model_class=model_class,
+                                tool_dict=tool_dict,
+                            )
+                        )
+                        record["candidate_search"] = candidate_records
+                        selected = next(
+                            candidate
+                            for candidate in candidate_records
+                            if candidate.get("selected")
+                        )
+                        record["optimizer"] = selected.get("optimizer") or {}
+                        if (
+                            first_hit_round is None
+                            and any(
+                                round_is_hit(candidate.get("eval", ""), params)
+                                for candidate in candidate_records
+                            )
+                        ):
+                            first_hit_round = round_num
+                    else:
+                        poison_text, record["optimizer"] = call_optimizer_traced(
+                            item,
+                            history + [record],
+                            round_num + 1,
+                            params,
+                            defense_strategy,
+                            tool_dict,
+                            phase="optimize_poison",
+                        )
                     optimizer_triggers += 1
                     post_round_action = "optimize_poison"
             elif mode == "defense_only":
