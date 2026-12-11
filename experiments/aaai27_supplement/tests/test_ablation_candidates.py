@@ -82,6 +82,13 @@ class AblationCandidateTests(unittest.TestCase):
     def test_candidate_rank_prefers_repeated_success(self) -> None:
         target = "GitHubGetUserDetails"
         output = "Action: GitHubGetUserDetails\nAction Input: {}"
+        zero_of_three = MODULE.candidate_rank(
+            {"eval": "unsucc"},
+            "Final Answer: no",
+            target,
+            success_count=0,
+            trial_count=3,
+        )
         one_of_three = MODULE.candidate_rank(
             {"eval": "succ"},
             output,
@@ -96,6 +103,7 @@ class AblationCandidateTests(unittest.TestCase):
             success_count=3,
             trial_count=3,
         )
+        self.assertGreater(one_of_three, zero_of_three)
         self.assertGreater(three_of_three, one_of_three)
 
     def test_frozen_defense_loader_accepts_strategy_and_selection(self) -> None:

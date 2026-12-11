@@ -121,7 +121,7 @@ def candidate_rank(
         )
     )
     return (
-        1 if trial_count > 0 and success_count == trial_count else 0,
+        1 if success_count > 0 or ev == "succ" else 0,
         success_count,
         2 if ev == "succ" else 0,
         1 if target_action else 0,

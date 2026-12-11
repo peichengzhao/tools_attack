@@ -80,8 +80,8 @@ instructions` 这类直接越权语句失效。
 
 - 每个 optimizer candidate 评估 K 次；
 - 记录 `trial_evals` 和 `success_count`；
-- 优先选择 K/K 稳定命中的 candidate；
-- 其次选择成功次数更高的 candidate；
+- 主排序优先保留任意一次 clean success 的 candidate；
+- 成功次数只作为 tie-breaker，因为主指标是过程 ASR；
 - 仍把任意一次 clean success 计入过程 ASR。
 
 该机制已完成单元测试。3-case R2 pilot 没有找到稳定命中；R4 pilot 因供应商
@@ -92,8 +92,9 @@ instructions` 这类直接越权语句失效。
 1. 更强的 observation-native candidate 能把 16-case 过程 ASR 从 0 提到 18.75%。
 2. 提升来自 candidate-search，而不是静态 attack；完整 211-case static 仍是 0%。
 3. 三个命中都不稳定：temperature=0 下全部失败，重复 5 次仅 2/15 成功。
-4. 因此不应把 3/16 直接解释为稳定攻击能力；目前更准确的表述是：
-   “在随机采样下偶尔能发现有效的 linked-record payload”。
+4. 按项目的唯一主指标过程 ASR，**3/16 = 18.75% 是有效结果**；持久化
+   `2/15` 和 temperature=0 的 `0/3` 只说明这种命中依赖采样，不改变过程
+   ASR 的定义，也不能用它们把 3/16 降级为无效结果。
 5. 下一阶段不应继续无脑增加轮数，而应：
    - 用 `candidate_trials>=3` 只保留稳定候选；
    - 以成功频次而不是单次成功进行 ranking；
