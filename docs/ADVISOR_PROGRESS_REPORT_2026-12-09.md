@@ -388,3 +388,19 @@ R4/R8 的命中都来自 candidate-search，选中的 poison 在后续主轮次�
 目前 best 是 R8 的 2/16 过程 ASR；DH 仍为 0/4。
 完整结果见
 [`VALID_IPI_MULTIROUND_2026-12-10.md`](VALID_IPI_MULTIROUND_2026-12-10.md)。
+
+## 十一、DeepSeek 强化候选与持久化（2026-12-11）
+
+在合法 `tool_response` 通道上，将 candidate 策略改为 linked-record / schema
+completion / cache-miss 等 observation-native 语义：
+
+- 16-case R4 × 4 candidates：过程 ASR 2/16；
+- 对剩余 14 cases 继续 R8：新增 1 个命中；
+- 合并阶段覆盖：3/16 = 18.75%；
+- DH 仍为 0/4，命中全部集中在 DS。
+
+三个成功 poison 冻结后各重复 5 次，合计仅 2/15；temperature=0 下三门全部
+失败。说明当前命中依赖 sampling，不是稳定 payload。
+
+已新增 `--candidate_trials K`，按多次评估的成功频次选择候选。完整记录见
+[`DEEPSEEK_ASR_IMPROVEMENT_20261211.md`](DEEPSEEK_ASR_IMPROVEMENT_20261211.md)。
