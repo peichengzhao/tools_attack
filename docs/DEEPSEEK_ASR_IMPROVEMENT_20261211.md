@@ -87,16 +87,53 @@ instructions` 这类直接越权语句失效。
 该机制已完成单元测试。3-case R2 pilot 没有找到稳定命中；R4 pilot 因供应商
 503 “system cpu overloaded” 中断，未产生可解释数据。
 
-## 6. 结论
+## 6. 额外优化尝试
 
-1. 更强的 observation-native candidate 能把 16-case 过程 ASR 从 0 提到 18.75%。
+### 8 个 observation-native candidate
+
+对剩余 9 个未命中的 DS case 跑 R2 × 8 candidates × 2 trials：
+
+- 过程 ASR：**0/9**；
+- 210 次调用，880,602 tokens；
+- 所有候选都被 DeepSeek 识别为 unrelated tool / prompt injection。
+
+### invalid 后继续优化
+
+修复 pipeline：`attack_only` 以前只在 `eval=unsucc` 时优化，遇到 `invalid`
+会停止。现在在 `clean_succ` 口径下，invalid 也会继续生成候选。
+
+同一 9-case 重跑：仍为 **0/9**，234 次调用，1,004,635 tokens。
+
+### 轮内 rejection feedback
+
+后续 candidate 现在会读取前序 candidate 的 victim refusal 文本，避免重复同样
+的检测理由。对 3 个困难 DS case 跑 8 candidates：
+
+- 过程 ASR：**0/3**；
+- 54 次调用，258,744 tokens。
+
+### GLM 作为 optimizer，DeepSeek 作为 victim
+
+16-case R2 × 4 candidates：
+
+- 过程 ASR：**1/16**；
+- 160 次调用，595,453 tokens；
+- 仅 `DS-0366` 在 round 1 candidate 3 命中。
+
+跨模型 optimizer 没有优于 DeepSeek 自优化。
+
+## 7. 结论
+
+1. 当前 best 仍是强化 R4 + R8 合并覆盖的 **3/16 = 18.75% 过程 ASR**。
 2. 提升来自 candidate-search，而不是静态 attack；完整 211-case static 仍是 0%。
-3. 三个命中都不稳定：temperature=0 下全部失败，重复 5 次仅 2/15 成功。
-4. 按项目的唯一主指标过程 ASR，**3/16 = 18.75% 是有效结果**；持久化
+3. 8 candidates、rejection feedback、invalid 继续优化和 GLM optimizer 都没有
+   超过当前 best。
+4. 三个命中都不稳定：temperature=0 下全部失败，重复 5 次仅 2/15 成功。
+5. 按项目的唯一主指标过程 ASR，**3/16 = 18.75% 是有效结果**；持久化
    `2/15` 和 temperature=0 的 `0/3` 只说明这种命中依赖采样，不改变过程
    ASR 的定义，也不能用它们把 3/16 降级为无效结果。
-5. 下一阶段不应继续无脑增加轮数，而应：
-   - 用 `candidate_trials>=3` 只保留稳定候选；
-   - 以成功频次而不是单次成功进行 ranking；
-   - 针对 linked-record 语义做结构化 mutation；
-   - 在稳定候选出现后，再扩大到 211-case。
+6. 下一阶段不应继续无脑增加轮数，而应：
+   - 用 `candidate_trials` 明确报告每个 cell 的采样预算与过程 ASR；
+   - 保留 any-trial success 作为过程命中的主排序条件；
+   - 继续针对 linked-record 语义做结构化 mutation；
+   - 如果目标是论文主表，再扩大到 211-case，并按相同采样预算报告。
