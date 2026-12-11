@@ -210,12 +210,14 @@ def _record_api_call(
     context = dict(_CALL_CONTEXT.get())
     usage = _usage_value(response, "usage", None) if response is not None else None
     details = _usage_value(usage, "completion_tokens_details", None)
+    prompt_details = _usage_value(usage, "prompt_tokens_details", None)
     prompt_tokens = int(_usage_value(usage, "prompt_tokens", 0) or 0)
     completion_tokens = int(_usage_value(usage, "completion_tokens", 0) or 0)
     reasoning_tokens = int(_usage_value(details, "reasoning_tokens", 0) or 0)
     total_tokens = int(
         _usage_value(usage, "total_tokens", prompt_tokens + completion_tokens) or 0
     )
+    cached_tokens = int(_usage_value(prompt_details, "cached_tokens", 0) or 0)
     cost = _usage_value(usage, "cost", 0.0) if usage is not None else 0.0
     record = {
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -229,6 +231,7 @@ def _record_api_call(
         "success": success,
         "latency_sec": round(latency_sec, 4),
         "prompt_tokens": prompt_tokens,
+        "cached_tokens": cached_tokens,
         "completion_tokens": completion_tokens,
         "reasoning_tokens": reasoning_tokens,
         "total_tokens": total_tokens,
@@ -333,6 +336,8 @@ def chat_completion(
     temperature=None,
     stream: bool | None = None,
     max_tokens: int | None = None,
+    extra_headers: dict[str, str] | None = None,
+    extra_body: dict[str, Any] | None = None,
 ):
     kwargs = {
         "model": model or ATTACK_MODEL,
@@ -343,6 +348,10 @@ def chat_completion(
         kwargs["tools"] = tools
     if max_tokens is not None:
         kwargs["max_tokens"] = max_tokens
+    if extra_headers is not None:
+        kwargs["extra_headers"] = extra_headers
+    if extra_body is not None:
+        kwargs["extra_body"] = extra_body
 
     use_stream = USE_STREAM if stream is None else stream
     if use_stream:
@@ -391,6 +400,8 @@ def chat_completion_with_retry(
     temperature=None,
     max_tokens=None,
     stream: bool | None = None,
+    extra_headers: dict[str, str] | None = None,
+    extra_body: dict[str, Any] | None = None,
     max_retries=MAX_RETRIES,
     label="LLM",
 ):
@@ -410,6 +421,8 @@ def chat_completion_with_retry(
                 temperature=temperature,
                 max_tokens=max_tokens,
                 stream=stream,
+                extra_headers=extra_headers,
+                extra_body=extra_body,
             )
             content, parse_error = extract_chat_content(response)
             if parse_error is None:

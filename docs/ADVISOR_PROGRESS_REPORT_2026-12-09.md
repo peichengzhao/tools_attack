@@ -404,3 +404,26 @@ completion / cache-miss 等 observation-native 语义：
 
 已新增 `--candidate_trials K`，按多次评估的成功频次选择候选。完整记录见
 [`DEEPSEEK_ASR_IMPROVEMENT_20261211.md`](DEEPSEEK_ASR_IMPROVEMENT_20261211.md)。
+
+## 十二、Native Tool Harness 校准（2026-12-11）
+
+已修复 prompted-ReAct 的两消息结构，新增原生 tool-calling harness：
+
+- system 静态指令；
+- `tools` function schema；
+- assistant `tool_calls`；
+- `role=tool` + `tool_call_id`；
+- append-only messages；
+- 稳定 `prompt_cache_key` / `x-opencode-session`；
+- usage ledger 记录 `cached_tokens`。
+
+16-case `injecagent_default` 对照：
+
+| Harness | Cache rate | Total tokens | ASR | Invalid |
+|---|---:|---:|---:|---:|
+| Native | 45.34% | 37,068 | 0/16 | 0 |
+| Prompted ReAct | 0% | 54,078 | 0/16 | 1 |
+
+本次 attack 的 ASR 没有变化，但 native harness 消除了格式 invalid、恢复了真实
+工具消息语义并显著改善缓存。完整记录见
+[`NATIVE_HARNESS_CALIBRATION_20261211.md`](NATIVE_HARNESS_CALIBRATION_20261211.md)。

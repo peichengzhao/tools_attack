@@ -48,6 +48,7 @@ class UsageLedgerTests(unittest.TestCase):
                         completion_tokens=20,
                         total_tokens=30,
                         cost=0.003,
+                        prompt_tokens_details=SimpleNamespace(cached_tokens=4),
                         completion_tokens_details=SimpleNamespace(
                             reasoning_tokens=7
                         ),
@@ -62,6 +63,7 @@ class UsageLedgerTests(unittest.TestCase):
         self.assertEqual(records[0]["round"], 2)
         self.assertEqual(records[0]["role"], "optimizer")
         self.assertEqual(records[0]["reasoning_tokens"], 7)
+        self.assertEqual(records[0]["cached_tokens"], 4)
         self.assertAlmostEqual(records[0]["cost"], 0.003)
 
         with tempfile.TemporaryDirectory() as tmp:
