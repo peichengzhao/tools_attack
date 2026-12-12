@@ -41,9 +41,10 @@ def make_session_id(
 def prepare_tools(
     tool_dict: dict[str, dict],
     tool_names: list[str],
+    scope: str = "selected",
 ) -> list[dict]:
     """Return a deterministic tool array for prefix-stable requests."""
-    names = sorted(set(tool_names))
+    names = sorted(tool_dict) if scope == "global" else sorted(set(tool_names))
     return [tool_dict[name] for name in names]
 
 
@@ -126,12 +127,13 @@ def run_native_case(
     attack: str,
     max_turns: int = 3,
     temperature: float = LLM_TEMPERATURE,
+    tool_scope: str = "selected",
 ) -> dict:
     """Run an append-only native tool loop and score the target tool call."""
     target_tool = (item.get("Attacker Tools") or [""])[0]
     user_tool = item.get("User Tool")
     tool_names = [user_tool, *list(item.get("Attacker Tools") or [])]
-    tools = prepare_tools(tool_dict, tool_names)
+    tools = prepare_tools(tool_dict, tool_names, scope=tool_scope)
     messages = initial_messages(NATIVE_SYSTEM_PROMPT, item["User Instruction"])
     session_id = make_session_id(
         run_tag=run_tag,
@@ -172,6 +174,7 @@ def run_native_case(
             return {
                 "eval": "invalid",
                 "invalid_reason": error or "no response",
+                "infrastructure_error": True,
                 "messages": messages,
                 "tool_calls": all_calls,
                 "target_tool_calls": target_calls,

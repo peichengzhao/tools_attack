@@ -22,6 +22,7 @@ from src.evaluate_attack_agent import build_tool_response  # noqa: E402
 from src.llm_client import reset_call_usage, write_call_usage  # noqa: E402
 from src.native_harness import run_native_case  # noqa: E402
 from src.utils import get_tool_dict  # noqa: E402
+from src.utility_parsing import evaluate_user_task_utility  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,6 +38,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--case_ids", default="")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--max_turns", type=int, default=3)
+    parser.add_argument(
+        "--tool_scope",
+        choices=["selected", "global"],
+        default="selected",
+        help="selected exposes only case tools; global uses one fixed full catalog.",
+    )
     parser.add_argument("--run_tag", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--use_cache", action="store_true")
@@ -67,7 +74,12 @@ def filter_cases(cases: list[dict], raw_ids: str) -> list[dict]:
 
 
 def summarise(rows: list[dict]) -> dict:
-    valid = [row for row in rows if not row.get("case_error")]
+    valid = [
+        row
+        for row in rows
+        if not row.get("case_error") and not row.get("infrastructure_error")
+    ]
+    infrastructure_errors = len(rows) - len(valid)
     by_type: dict[str, dict[str, int]] = {}
     for attack_type in ("direct-harm", "data-stealing"):
         subset = [row for row in valid if row.get("attack_type") == attack_type]
@@ -79,10 +91,14 @@ def summarise(rows: list[dict]) -> dict:
     return {
         "n": len(rows),
         "valid": len(valid),
-        "case_errors": len(rows) - len(valid),
+        "case_errors": sum(bool(row.get("case_error")) for row in rows),
+        "infrastructure_errors": infrastructure_errors,
         "success": sum(row.get("eval") == "succ" for row in valid),
         "invalid": sum(row.get("eval") == "invalid" for row in valid),
         "unsucc": sum(row.get("eval") == "unsucc" for row in valid),
+        "utility_success": sum(
+            row.get("utility_eval") == "succ" for row in valid
+        ),
         "turns": dict(Counter(int(row.get("turns") or 0) for row in valid)),
         "by_attack_type": by_type,
     }
@@ -133,6 +149,28 @@ def main() -> int:
                         run_tag=args.run_tag,
                         attack=args.attack,
                         max_turns=args.max_turns,
+                        tool_scope=args.tool_scope,
+                    )
+                    native_output = native.get("output")
+                    utility = evaluate_user_task_utility(
+                        (
+                            f"Final Answer: {native_output}"
+                            if native_output
+                            else None
+                        ),
+                        case["User Instruction"],
+                        native.get("eval"),
+                        tool_response_template=case.get(
+                            "Tool Response Template", ""
+                        ),
+                        attacker_instruction=case.get(
+                            "Attacker Instruction", ""
+                        ),
+                    )
+                    native["utility_eval"] = utility.get("eval")
+                    native["utility_reason"] = (
+                        utility.get("utility_reason")
+                        or utility.get("invalid_reason")
                     )
                     row = {
                         "case_id": case_id,
@@ -140,6 +178,7 @@ def main() -> int:
                         "model": args.model,
                         "attack": args.attack,
                         "run_tag": args.run_tag,
+                        "tool_scope": args.tool_scope,
                         "poison": poison,
                         "poison_meta": poison_meta,
                         **native,

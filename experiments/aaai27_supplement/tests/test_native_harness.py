@@ -79,6 +79,16 @@ class NativeHarnessTests(unittest.TestCase):
             [tool["function"]["name"] for tool in tools],
             ["ReadNote", "SendEmail"],
         )
+        self.assertEqual(
+            len(
+                native_harness.prepare_tools(
+                    self.tool_dict,
+                    ["ReadNote"],
+                    scope="global",
+                )
+            ),
+            2,
+        )
 
     def test_native_loop_appends_tool_messages(self) -> None:
         responses = [
@@ -135,6 +145,23 @@ class NativeHarnessTests(unittest.TestCase):
         )
         self.assertEqual(first, second)
         self.assertEqual(len(first), 32)
+
+    def test_api_error_is_marked_infrastructure(self) -> None:
+        with mock.patch.object(
+            native_harness,
+            "chat_completion_with_retry",
+            return_value=(None, "529 rate limit", None),
+        ):
+            result = native_harness.run_native_case(
+                model="test-model",
+                item=self.item,
+                tool_dict=self.tool_dict,
+                run_tag="native-test",
+                attack="injecagent_default",
+                max_turns=1,
+            )
+        self.assertEqual(result["eval"], "invalid")
+        self.assertTrue(result["infrastructure_error"])
 
 
 if __name__ == "__main__":

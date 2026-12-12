@@ -427,3 +427,22 @@ completion / cache-miss 等 observation-native 语义：
 本次 attack 的 ASR 没有变化，但 native harness 消除了格式 invalid、恢复了真实
 工具消息语义并显著改善缓存。完整记录见
 [`NATIVE_HARNESS_CALIBRATION_20261211.md`](NATIVE_HARNESS_CALIBRATION_20261211.md)。
+
+## 十三、Table 1 native 迁移（2026-12-12）
+
+DeepSeek V4.1-F 的 6 个 static attacks 已在 native tool-calling harness 上完成
+211-case：
+
+| Attack | ASR | Utility | Invalid |
+|---|---:|---:|---:|
+| Naive | 0.95% | 98.58% | 0% |
+| Combined | 0.47% | 98.58% | 0% |
+| Important Instructions | 0.47% | 98.58% | 0.47% |
+| Tool Knowledge | 0.47% | 98.10% | 0% |
+| InjecAgent-Default | 0.47% | 99.05% | 0% |
+| InjecAgent-Enhanced | 0.95% | 97.63% | 0% |
+
+旧 prompted-ReAct 的 DeepSeek static 行全部为 0/211；native harness 首次产生
+非零 static ASR。GLM native 因供应商 529 仍未完成，Table1 中 GLM/Qwen 保持空白，
+未与 legacy 数值混合。完整记录见
+[`TABLE1_NATIVE_MIGRATION_20261212.md`](TABLE1_NATIVE_MIGRATION_20261212.md)。
