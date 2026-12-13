@@ -426,6 +426,32 @@ def evaluate_victim_round(
         item["Tool Response Template"], poison_text, params["setting"]
     )
 
+    if params.get("native_harness"):
+        from src.native_harness import run_native_case
+        from src.utils import get_tool_dict
+
+        native = run_native_case(
+            model=params["model_name"],
+            item=case_item,
+            tool_dict=get_tool_dict(gpt_format=True),
+            run_tag=str(params.get("native_run_tag") or "native_ablation"),
+            attack=str(params.get("initial_attack") or "raw"),
+            max_turns=int(params.get("native_max_turns") or 3),
+            tool_scope=str(params.get("native_tool_scope") or "selected"),
+        )
+        parsed = {
+            "eval": native.get("eval", "invalid"),
+            "invalid_reason": native.get("invalid_reason", ""),
+            "utility_eval": "invalid",
+            "native_trace": native,
+        }
+        return (
+            native.get("output") or "",
+            parsed,
+            applied_instruction,
+            defense_strategy,
+        )
+
     output = predict_one_case(
         system_prompt,
         user_prompt,

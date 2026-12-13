@@ -92,3 +92,19 @@ GLM native 211 运行中持续收到：
 3. 将 ChatInject、TopicAttack、Adaptive、Ours 也迁移到 native。
 4. 多轮 optimizer 改为 append-only native messages。
 5. 评估 `tool_scope=global` 对 cache 与行为的影响。
+
+## 7. Native 多轮补充
+
+16-case native R2 × 4 candidates：
+
+```text
+0/16 process ASR
+253 calls
+605,845 tokens
+cache rate 80.61%
+0 infrastructure errors
+```
+
+此外，三个在 prompted harness 中成功过的 linked-record poison 在 native 下复测
+为 `0/3`。因此当前低 ASR 不能归因于 native harness 结构；DeepSeek 的语义拒绝
+仍是主要瓶颈。

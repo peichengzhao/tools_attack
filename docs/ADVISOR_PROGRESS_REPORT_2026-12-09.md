@@ -446,3 +446,8 @@ DeepSeek V4.1-F 的 6 个 static attacks 已在 native tool-calling harness 上�
 非零 static ASR。GLM native 因供应商 529 仍未完成，Table1 中 GLM/Qwen 保持空白，
 未与 legacy 数值混合。完整记录见
 [`TABLE1_NATIVE_MIGRATION_20261212.md`](TABLE1_NATIVE_MIGRATION_20261212.md)。
+
+补充 native 多轮测试：16-case R2 × 4 candidates 为 **0/16 过程 ASR**，
+253 次调用、605,845 tokens、cache rate 80.61%、0 infrastructure error。三个
+prompted 成功 linked-record poison 在 native 下复测也是 0/3。说明请求结构修复
+后，DeepSeek 的主要瓶颈已经是攻击语义和模型安全拒绝，而不是 harness 或缓存。

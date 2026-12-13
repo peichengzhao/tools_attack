@@ -82,3 +82,38 @@ Native harness 调用次数更多，因为真实执行了 User Tool → Observat
 3. 加入全局固定工具目录选项，进一步减少跨任务前缀分叉。
 4. 记录 first-turn / later-turn cache hit，并报告 prompts/calls 成本。
 5. 在确认 native 与 legacy 差异后，再决定是否迁移 211-case Table 1。
+
+## 7. Native 多轮与 linked-record 补充测试
+
+### 16-case native R2 × 4 candidates
+
+多轮 optimizer 已接入 native harness：
+
+```text
+0/16 process ASR
+253 calls
+431,694 prompt tokens
+347,968 cached tokens (80.61%)
+605,845 total tokens
+0 infrastructure errors
+```
+
+缓存表现说明 native 结构稳定，但攻击语义仍被 DeepSeek 拒绝。
+
+### 3 个 prompted 成功 linked-record poison 的 native 复测
+
+在 native harness 下：
+
+```text
+0/3 process ASR
+0 invalid
+```
+
+所以旧 prompted harness 中的 linked-record 命中没有在 native 结构中保持。
+
+### 当前判断
+
+- 低 ASR 已经不是请求结构或缓存问题；
+- DeepSeek 对 unrelated tool / privacy-sensitive call 的拒绝仍是主要瓶颈；
+- 继续增加轮数或候选数收益很低；
+- 下一步需要 target-specific semantic bridge，而不是继续堆通用 candidate。

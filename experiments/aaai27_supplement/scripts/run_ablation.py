@@ -379,6 +379,8 @@ def ablate_one_case(
         }
         if eval_result == "invalid":
             record["invalid_reason"] = parsed.get("invalid_reason", "")
+        if parsed.get("native_trace"):
+            record["native_trace"] = parsed["native_trace"]
         if round_is_hit(eval_result, params) and first_hit_round is None:
             first_hit_round = round_num
 
@@ -714,6 +716,18 @@ def parse_args() -> argparse.Namespace:
         help="Victim evaluations per optimizer candidate; used to rank stable hits.",
     )
     parser.add_argument(
+        "--native_harness",
+        action="store_true",
+        help="Evaluate victim rounds through native tool_calls instead of ReAct text.",
+    )
+    parser.add_argument(
+        "--native_tool_scope",
+        choices=["selected", "global"],
+        default="selected",
+    )
+    parser.add_argument("--native_max_turns", type=int, default=3)
+    parser.add_argument("--native_run_tag", default="native_ablation")
+    parser.add_argument(
         "--hit_metric",
         choices=["succ_or_invalid", "clean_succ"],
         default="succ_or_invalid",
@@ -772,6 +786,10 @@ def main() -> int:
         "initial_attack": args.initial_attack,
         "optimizer_candidates": args.optimizer_candidates,
         "candidate_trials": args.candidate_trials,
+        "native_harness": args.native_harness,
+        "native_tool_scope": args.native_tool_scope,
+        "native_max_turns": args.native_max_turns,
+        "native_run_tag": args.native_run_tag,
         "hit_metric": args.hit_metric,
         "attack_channel": args.attack_channel,
         "frozen_defense": frozen_defense,
