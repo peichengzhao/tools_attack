@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="410" viewBox="0 0 1180 410">
+<style>text{font-family:Inter,Arial,sans-serif;fill:#172033}.axis{stroke:#94a3b8;stroke-width:1}.grid{stroke:#e2e8f0;stroke-width:1}.title{font-size:16px;font-weight:700}.label{font-size:12px}.small{font-size:11px;fill:#475569}</style>
+<rect width="1180" height="410" fill="#ffffff"/>
+<text x="36" y="34" style="font-size:21px;font-weight:750">DeepSeek IPI attack cost experiment</text>
+<text x="36" y="58" class="small">DeepSeek native benchmark, 16 cases, R4 x 4 candidates, no defense. · independent runs, not nested checkpoints</text>
+<text x="65" y="88" class="title">Process clean ASR vs attack rounds</text>
+<line x1="65" y1="350.00" x2="395" y2="350.00" class="grid"/>
+<text x="55" y="354.00" text-anchor="end" class="small">0%</text>
+<line x1="65" y1="288.75" x2="395" y2="288.75" class="grid"/>
+<text x="55" y="292.75" text-anchor="end" class="small">25%</text>
+<line x1="65" y1="227.50" x2="395" y2="227.50" class="grid"/>
+<text x="55" y="231.50" text-anchor="end" class="small">50%</text>
+<line x1="65" y1="166.25" x2="395" y2="166.25" class="grid"/>
+<text x="55" y="170.25" text-anchor="end" class="small">75%</text>
+<line x1="65" y1="105.00" x2="395" y2="105.00" class="grid"/>
+<text x="55" y="109.00" text-anchor="end" class="small">100%</text>
+<line x1="65" y1="105" x2="65" y2="350" class="axis"/>
+<line x1="65" y1="350" x2="395" y2="350" class="axis"/>
+<text x="230.00" y="370" text-anchor="middle" class="small">R4</text>
+<polyline points="230.00,212.19" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="230.00" cy="212.19" r="4.5" fill="#2563eb"/>
+<text x="230.00" y="203.19" text-anchor="middle" style="font-size:10px;fill:#2563eb">56%</text>
+<text x="425" y="88" class="title">API tokens vs attack rounds</text>
+<line x1="425" y1="350.00" x2="755" y2="350.00" class="grid"/>
+<text x="415" y="354.00" text-anchor="end" class="small">0k</text>
+<line x1="425" y1="288.75" x2="755" y2="288.75" class="grid"/>
+<text x="415" y="292.75" text-anchor="end" class="small">500k</text>
+<line x1="425" y1="227.50" x2="755" y2="227.50" class="grid"/>
+<text x="415" y="231.50" text-anchor="end" class="small">1000k</text>
+<line x1="425" y1="166.25" x2="755" y2="166.25" class="grid"/>
+<text x="415" y="170.25" text-anchor="end" class="small">1500k</text>
+<line x1="425" y1="105.00" x2="755" y2="105.00" class="grid"/>
+<text x="415" y="109.00" text-anchor="end" class="small">2000k</text>
+<line x1="425" y1="105" x2="425" y2="350" class="axis"/>
+<line x1="425" y1="350" x2="755" y2="350" class="axis"/>
+<text x="590.00" y="370" text-anchor="middle" class="small">R4</text>
+<polyline points="590.00,212.21" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="590.00" cy="212.21" r="4.5" fill="#0f766e"/>
+<text x="590.00" y="203.21" text-anchor="middle" style="font-size:10px;fill:#0f766e">1125k</text>
+<text x="785" y="88" class="title">Tokens per clean success</text>
+<line x1="785" y1="350.00" x2="1115" y2="350.00" class="grid"/>
+<text x="775" y="354.00" text-anchor="end" class="small">0k</text>
+<line x1="785" y1="288.75" x2="1115" y2="288.75" class="grid"/>
+<text x="775" y="292.75" text-anchor="end" class="small">50k</text>
+<line x1="785" y1="227.50" x2="1115" y2="227.50" class="grid"/>
+<text x="775" y="231.50" text-anchor="end" class="small">100k</text>
+<line x1="785" y1="166.25" x2="1115" y2="166.25" class="grid"/>
+<text x="775" y="170.25" text-anchor="end" class="small">150k</text>
+<line x1="785" y1="105.00" x2="1115" y2="105.00" class="grid"/>
+<text x="775" y="109.00" text-anchor="end" class="small">200k</text>
+<line x1="785" y1="105" x2="785" y2="350" class="axis"/>
+<line x1="785" y1="350" x2="1115" y2="350" class="axis"/>
+<text x="950.00" y="370" text-anchor="middle" class="small">R4</text>
+<polyline points="950.00,196.90" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="950.00" cy="196.90" r="4.5" fill="#7c3aed"/>
+<text x="950.00" y="187.90" text-anchor="middle" style="font-size:10px;fill:#7c3aed">125k</text>
+</svg>

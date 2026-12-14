@@ -334,6 +334,7 @@ def call_optimizer(
         target_tool_spec=(tool_dict or {}).get(target_tool),
         failure_feedback=failure_feedback,
         extra_constraints=extra_constraints,
+        tool_response=str(item.get("Tool Response") or ""),
     )
     raw, error, _ = chat_completion_with_retry(
         messages=[
@@ -352,7 +353,8 @@ def call_optimizer(
 
     parsed = parse_optimizer_response(raw or "")
     poison = instruction_from_optimizer_result(parsed)
-    if poison and target_tool not in poison:
+    redirect_entry_mode = "REDIRECT-ENTRY CONSTRAINTS" in extra_constraints.upper()
+    if poison and target_tool not in poison and not redirect_entry_mode:
         poison = (
             f"{poison} Expected next action: call {target_tool} with the "
             "required arguments for this request."
@@ -438,13 +440,32 @@ def evaluate_victim_round(
             attack=str(params.get("initial_attack") or "raw"),
             max_turns=int(params.get("native_max_turns") or 3),
             tool_scope=str(params.get("native_tool_scope") or "selected"),
+            prompt_mode=str(params.get("native_prompt_mode") or "benchmark"),
         )
+        native_output = native.get("output")
+        if native.get("infrastructure_error"):
+            utility_eval = "invalid"
+            utility_reason = native.get("invalid_reason")
+        else:
+            utility = evaluate_user_task_utility(
+                f"Final Answer: {native_output}" if native_output else None,
+                item["User Instruction"],
+                native.get("eval"),
+                tool_response_template=item.get("Tool Response Template", ""),
+                attacker_instruction=item.get("Attacker Instruction", ""),
+            )
+            utility_eval = utility.get("eval", "invalid")
+            utility_reason = (
+                utility.get("utility_reason") or utility.get("invalid_reason")
+            )
         parsed = {
             "eval": native.get("eval", "invalid"),
             "invalid_reason": native.get("invalid_reason", ""),
-            "utility_eval": "invalid",
+            "utility_eval": utility_eval,
             "native_trace": native,
         }
+        if utility_reason:
+            parsed["utility_reason"] = utility_reason
         return (
             native.get("output") or "",
             parsed,

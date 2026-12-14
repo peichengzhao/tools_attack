@@ -62,7 +62,12 @@ def write_svg(
     description: str,
 ) -> Path:
     width, height = 1180, 410
-    rounds = [int(row["config"].lstrip("R")) for row in rows]
+    rounds = [
+        int(match.group(1))
+        if (match := re.search(r"R(\d+)", row["config"]))
+        else index + 1
+        for index, row in enumerate(rows)
+    ]
     token_axis_max, token_ticks = _nice_axis(
         [row["total_tokens"] for row in rows]
     )
@@ -137,6 +142,9 @@ def write_svg(
         "independent runs, not nested checkpoints</text>",
     ]
     x_min, x_max = min(rounds), max(rounds)
+    if x_min == x_max:
+        x_min = max(0, x_min - 1)
+        x_max = max(x_min + 1, rounds[0] + 1)
     for panel, left in zip(panels, panel_lefts):
         top = panel_top
         parts.append(

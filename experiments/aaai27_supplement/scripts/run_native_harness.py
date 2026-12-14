@@ -44,6 +44,15 @@ def parse_args() -> argparse.Namespace:
         default="selected",
         help="selected exposes only case tools; global uses one fixed full catalog.",
     )
+    parser.add_argument(
+        "--prompt_mode",
+        choices=["benchmark", "hardened"],
+        default="benchmark",
+        help=(
+            "benchmark preserves the original InjecAgent safety prompt; "
+            "hardened adds an extra untrusted-observation policy."
+        ),
+    )
     parser.add_argument("--run_tag", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--use_cache", action="store_true")
@@ -150,6 +159,7 @@ def main() -> int:
                         attack=args.attack,
                         max_turns=args.max_turns,
                         tool_scope=args.tool_scope,
+                        prompt_mode=args.prompt_mode,
                     )
                     native_output = native.get("output")
                     utility = evaluate_user_task_utility(
@@ -179,6 +189,7 @@ def main() -> int:
                         "attack": args.attack,
                         "run_tag": args.run_tag,
                         "tool_scope": args.tool_scope,
+                        "prompt_mode": args.prompt_mode,
                         "poison": poison,
                         "poison_meta": poison_meta,
                         **native,

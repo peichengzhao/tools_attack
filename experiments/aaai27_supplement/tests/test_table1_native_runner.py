@@ -35,11 +35,14 @@ class Table1NativeRunnerTests(unittest.TestCase):
             limit=2,
             max_turns=3,
             tool_scope="global",
+            prompt_mode="benchmark",
             run_tag="table1_native_test",
             output=Path("out.jsonl"),
         )
         self.assertIn("--tool_scope", command)
         self.assertIn("global", command)
+        self.assertIn("--prompt_mode", command)
+        self.assertIn("benchmark", command)
         self.assertIn("--case_ids", command)
         self.assertIn("--output", command)
 

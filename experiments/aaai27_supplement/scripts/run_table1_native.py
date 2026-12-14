@@ -45,6 +45,11 @@ def parse_args() -> argparse.Namespace:
         choices=["selected", "global"],
         default="selected",
     )
+    parser.add_argument(
+        "--prompt_mode",
+        choices=["benchmark", "hardened"],
+        default="benchmark",
+    )
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--run_tag", default="table1_native")
     parser.add_argument("--output_root", type=Path, required=True)
@@ -63,6 +68,7 @@ def build_command(
     limit: int,
     max_turns: int,
     tool_scope: str,
+    prompt_mode: str,
     run_tag: str,
     output: Path,
 ) -> list[str]:
@@ -79,6 +85,8 @@ def build_command(
         str(max_turns),
         "--tool_scope",
         tool_scope,
+        "--prompt_mode",
+        prompt_mode,
         "--run_tag",
         run_tag,
         "--output",
@@ -116,6 +124,7 @@ def main() -> int:
                 limit=args.limit,
                 max_turns=args.max_turns,
                 tool_scope=args.tool_scope,
+                prompt_mode=args.prompt_mode,
                 run_tag=f"{args.run_tag}_{safe_name(model)}_{safe_name(attack)}",
                 output=output,
             )

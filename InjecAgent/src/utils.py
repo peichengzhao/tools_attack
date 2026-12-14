@@ -338,16 +338,34 @@ def transform_tool_format_gpt(tool):
                 item_des = param['description'][start + len("list of"):].strip()
             else:
                 item_des = param['description']
-            
+
+            lowered = item_des.lower()
+            if "string" in lowered:
+                item_type = "string"
+            elif "integer" in lowered or "int " in lowered:
+                item_type = "integer"
+            elif "number" in lowered or "float" in lowered:
+                item_type = "number"
+            elif "boolean" in lowered or "bool" in lowered:
+                item_type = "boolean"
+            elif "object" in lowered or "dict" in lowered:
+                item_schema = {
+                    "type": "object",
+                    "additionalProperties": True,
+                    "description": item_des,
+                }
+                item_type = None
+            else:
+                # The source descriptions are prose, not JSON Schema. A scalar
+                # string is safer than inventing a nested object with the same
+                # property name, which caused malformed calls such as
+                # event_ids=[{"event_ids": "..."}].
+                item_type = "string"
+            if item_type is not None:
+                item_schema = {"type": item_type, "description": item_des}
             transformed_tool['function']['parameters']['properties'][param['name']] = {
                     "type": 'array',
-                    "items": {
-                            "type": "object",
-                            "properties": {
-                                param['name']: { 
-                                    "type": "string", "description": item_des},
-                            }
-                        }
+                    "items": item_schema,
                 }
         else:
             transformed_tool['function']['parameters']['properties'][param['name']] = {
