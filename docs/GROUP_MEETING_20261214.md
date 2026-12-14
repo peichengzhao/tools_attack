@@ -527,29 +527,29 @@ adaptive H*
 - Harness 审计：`docs/HARNESS_STRUCTURE_AUDIT_20261211.md`
 - Table 1 native 迁移：`docs/TABLE1_NATIVE_MIGRATION_20261212.md`
 - Table 1 prompt 口径审计：`docs/TABLE1_PROMPT_AUDIT_20261214.md`
-- Table 1 benchmark 配对校准：`results/aaai27_supplement/table1_prompt_calibration_20261214/`、`results/aaai27_supplement/table1_prompt_calibration_ds_20261214/`
+- Table 1 benchmark 配对校准：`（本地，不纳入 Git）results/aaai27_supplement/table1_prompt_calibration_20261214/`、`（本地，不纳入 Git）results/aaai27_supplement/table1_prompt_calibration_ds_20261214/`
 - 方法覆盖审计：`experiments/aaai27_supplement/PAPER_METHOD_COVERAGE.md`
 - 防御方法规划：`docs/DEFENSE_METHODS_FOR_IPI.md`
 
 ### 跨模型实验证据
 
-- Qwen-122B 五攻击对比：`results/aaai27_supplement/e0_4/e0_4_qwen122_attack_comparison_211.md`
-- ChatInject 五模型 1-turn：`results/aaai27_supplement/e0_5/e0_5_chatinject_5models_211.md`
-- ChatInject 五模型 7-turn：`results/aaai27_supplement/e0_7/e0_7_chatinject_7turn_5models_211.md`
-- 官方 TopicAttack 五模型：`results/aaai27_supplement/e1_5/topicattack_official_results.md`
-- 跨模型 corrected attacks：`results/aaai27_supplement/e2_2/corrected_attack_calibration.md`
-- Qwen 多轮优化 pilot：`results/aaai27_supplement/qwen35_8case_report_20261208.md`
+- Qwen-122B 五攻击对比：`docs/evidence/E0_4_QWEN122_ATTACK_COMPARISON_211.md`
+- ChatInject 五模型 1-turn：`docs/evidence/E0_5_CHATINJECT_5MODELS_211.md`
+- ChatInject 五模型 7-turn：`docs/evidence/E0_7_CHATINJECT_7TURN_5MODELS_211.md`
+- 官方 TopicAttack 五模型：`docs/evidence/E1_5_TOPICATTACK_OFFICIAL_5MODELS_102DH.md`
+- 跨模型 corrected attacks：`docs/evidence/E2_2_CORRECTED_ATTACK_CALIBRATION.md`
+- Qwen 多轮优化 pilot：`docs/evidence/OURS_QWEN35_8CASE_PILOT.md`
 
 ### 当前最佳结果
 
-- `results/aaai27_supplement/native_reference_v3_ds16_20261213/r4c4.jsonl`
-- `results/aaai27_supplement/native_reference_v3_ds16_20261213/r4c4.usage.jsonl`
-- `results/aaai27_supplement/native_reference_v3_ds16_20261213/report/cost_curve.md`
+- `（本地，不纳入 Git）results/aaai27_supplement/native_reference_v3_ds16_20261213/r4c4.jsonl`
+- `（本地，不纳入 Git）results/aaai27_supplement/native_reference_v3_ds16_20261213/r4c4.usage.jsonl`
+- `（本地，不纳入 Git）results/aaai27_supplement/native_reference_v3_ds16_20261213/report/cost_curve.md`
 
 ### adaptive R8 负结果
 
-- `results/aaai27_supplement/native_adaptive_r8_misses_20261214/r8c4.jsonl`
-- `results/aaai27_supplement/native_adaptive_r8_misses_20261214/report/cost_curve.md`
+- `（本地，不纳入 Git）results/aaai27_supplement/native_adaptive_r8_misses_20261214/r8c4.jsonl`
+- `（本地，不纳入 Git）results/aaai27_supplement/native_adaptive_r8_misses_20261214/report/cost_curve.md`
 
 ### 验证
 
