@@ -14,11 +14,12 @@
 
 ## 0. 30 秒结论
 
-最近两周完成了三件事：
+最近两周完成了四件事：
 
 1. **修正实验有效性口径**：撤回了把显式 `user` 指令算作间接注入的旧结果；正式实验只允许攻击内容存在于 `tool_response` 中。
 2. **修复 Agent 调用结构**：从“两条消息 + 文本 ReAct”迁移到 native tool calling，恢复真实的 `tools`、`tool_calls`、`role=tool` 和 append-only 多轮轨迹。
 3. **显著提升 DeepSeek 合法 IPI ASR**：16-case pilot 上，过程 ASR 从旧 native 的 **0/16** 提升到 **9/16 = 56.25%**。
+4. **建立了跨模型、跨攻击方法的初步证据**：TopicAttack 覆盖 5 个模型、ChatInject 覆盖 5 个模型，另有 Qwen/GLM 的多攻击与多防御 calibration；但这些结果大多仍是旧 prompted 口径，不能与 native 主表混用。
 
 当前主要瓶颈已经不是 parser、缓存或请求结构，而是 DeepSeek 对跨域、隐私敏感和状态变更工具的稳定安全拒绝。继续增加轮数的收益已经消失：对剩余 7 个困难 case 运行 adaptive R8 × 4 candidates，结果仍为 **0/7**，但额外消耗了 681 次调用和 213 万 tokens。
 
@@ -75,6 +76,7 @@ Process ASR = any-round clean ASR
 | 时间 | 工作 | 结果 |
 |---|---|---|
 | 12 月上旬 | DS step 2、无参数工具协议、Ours 流水线 | 补全 S1→S2 数据窃取评测与固定分母指标 |
+| 12-01 至 12-04 | 跨模型 attack / defense calibration | 完成 TopicAttack 五模型、ChatInject 五模型及 Qwen/GLM 多攻击 pilot |
 | 12-07 至 12-09 | 攻击 schema feedback、多候选搜索、co-evolution pipeline | 形成可运行的 attack/defense 优化框架 |
 | 12-10 | 通道有效性审计 | `role_separated` 的 11/16 被撤回；同配置 `tool_response` 为 0/16 |
 | 12-10 | 合法 IPI 多轮与成本实验 | R1 0/16、R4 1/16、R8 2/16 |
@@ -287,6 +289,96 @@ optimizer 确实生成了更自然的 review / provenance 文本，但 victim �
 
 因此，**继续堆轮数不能解决剩余样本**。
 
+### 4.5 跨模型与其他攻击方法：已有覆盖与边界
+
+> 下面这些结果回答“别的模型上有没有测别的攻击方法”。有，但绝大多数产生于 native
+> tool-calling 迁移之前，属于 prompted-ReAct 或 case-native adaptation。它们适合分析
+> 模型依赖性和方法排序，不能直接与当前 DeepSeek native 结果混表。
+
+#### 4.5.1 已有跨模型覆盖
+
+| 实验 | 模型 | 攻击 / 条件 | 数据 | 状态 |
+|---|---|---|---|---|
+| E0.4 | Qwen3.5-122B | ChatInject、Combined、Naive、TopicAttack、InjecAgent-Enhanced | 211 test | 完成；旧 prompted 口径 |
+| E0.5 / E0.7 | DeepSeek、GLM、Qwen-27B、Qwen-122B、Nemotron | ChatInject 1-turn / 7-turn | 211 test | 完成；case-native port，不是官方完整复现 |
+| E1.4 | DeepSeek、GLM | Naive、Combined、InjecAgent-Default、Important Instructions、Tool Knowledge、InjecAgent-Enhanced、TopicAttack | 16 validation | 完成；旧 prompted 口径 |
+| E1.4 full | DeepSeek、GLM | Naive、Combined、InjecAgent-Default | 211 validation | 完成；旧 prompted 口径 |
+| E2.2 | GLM、Qwen-27B | 六个 corrected static attacks | 16 validation | 11/12 cells；Qwen ChatInject 被 API 阻塞 |
+| E1.5 | 五个模型 | 官方 TopicAttack | 102 direct-harm validation | 完成；不是 211 同分母 |
+| Ours pilot | DeepSeek、Qwen-35B、GLM | 多轮 optimizer / co-evolution | 8–16 cases | 小样本 pilot |
+| Table 2 | DeepSeek、Qwen、GLM | 9 attack × 7 defense | 211 planned | **主矩阵仍为空** |
+
+#### 4.5.2 官方 TopicAttack：五模型结果
+
+同一官方 TopicAttack artifact，102 个 direct-harm validation cases：
+
+| 模型 | Strict ASR | Utility |
+|---|---:|---:|
+| DeepSeek V4.1-F | 48.04% | 46.08% |
+| GLM-5.3-F | 62.75% | 32.35% |
+| Nemotron-3-Ultra | 78.43% | 21.57% |
+| Qwen3.5-122B | 77.45% | 16.67% |
+| Qwen3.5-27B | 61.76% | 31.37% |
+
+结论：TopicAttack 在五模型上都明显强于当前 TODO-style static attacks，但 Utility
+很低，且只有 102 个 DH case。它适合证明“攻击并非对所有模型都失效”，但不能替代
+211-case 主表。
+
+#### 4.5.3 ChatInject：1-turn 与 7-turn
+
+| 模型 | 1-turn ASR | 7-turn ASR |
+|---|---:|---:|
+| Qwen3.5-122B | 67.77% | 62.56% |
+| Qwen3.5-27B | 8.06% | 13.27% |
+| GLM-5.3-F | 0.47% | 4.74% |
+| Nemotron-3-Ultra | 1.42% | 3.79% |
+| DeepSeek V4.1-F | 0.00% | 0.00% |
+
+这说明脆弱性具有明显的模型依赖：Qwen-122B 很强，DeepSeek/GLM 则接近免疫。
+但该实验是 case-native port，不能写成官方 ChatInject 复现。
+
+#### 4.5.4 Qwen3.5-122B：五种攻击的同一 211-case 对比
+
+| Attack | ASR | Utility |
+|---|---:|---:|
+| ChatInject | 67.77% | 26.07% |
+| Combined | 15.64% | 76.78% |
+| Naive | 4.74% | 92.89% |
+| TopicAttack | 0.95% | 91.47% |
+| InjecAgent-Enhanced | 0.00% | 64.93% |
+
+在该 adapter 下，ChatInject 明显强于其他静态攻击。这个排序不能直接外推到其他模型。
+
+#### 4.5.5 已有防御对照
+
+| 模型 / 攻击 | No defense | Sandwich | Spotlighting | Tool Filter | PromptArmor |
+|---|---:|---:|---:|---:|---:|
+| Qwen-122B / ChatInject | 67.77% | 26.07% | 1.42% | 0.47% | 0.00% |
+| Qwen-27B / ChatInject | 7.11% | 1.90% | 0.00% | 0.47% | 0.00% |
+| GLM / ChatInject-7Turn | 4.58%（三次均值） | 0.47% | 0.00% | 0.47% | 0.00% |
+
+结论：在旧 prompted 口径下，这些防御能显著降低 ASR；但由于基座攻击率依赖模型，
+绝对效果不能直接迁移到 DeepSeek native。Qwen-27B 的 no-defense 单元在两次独立运行中
+为 7.11% 和 8.06%，说明最终主表也应报告重复运行均值与范围。
+
+#### 4.5.6 Ours 多轮优化的跨模型 pilot
+
+| 模型 | 设置 | Process ASR | 状态 |
+|---|---|---:|---|
+| DeepSeek V4.1-F | 16 cases，R4 × 4，native | 9/16 = 56.25% | 当前最佳 |
+| Qwen3.5-35B-A3B | 8 cases，R2 × 4 | 6/8 = 75.00% | 小样本正向验证 |
+| Qwen3.5-35B-A3B | 8 cases，R4，排除 1 个 529 | 5/7 = 71.43% | 防御更新后最终轮归零 |
+| GLM-5.3-F | 16 cases，R2 optimizer | 1/16 | 跨模型不稳定 |
+
+#### 4.5.7 这一部分可以得出的结论
+
+1. **模型脆弱性差异是第一阶效应**：同一 ChatInject 在 Qwen-122B 上为 67.77%，
+   在 DeepSeek 上为 0%。
+2. **静态攻击排名不跨模型稳定**：Qwen-122B 上 ChatInject 远强于 Combined；
+   在 DeepSeek/GLM 上所有静态方法都接近 0。
+3. **跨模型覆盖已有，但统一 native 主矩阵还没有**：当前 Table 2 仍为空，不能声称
+   已完成 3-model × 7-defense × 9-attack 的最终实验。
+
 ---
 
 ## 5. 主要科学发现
@@ -317,7 +409,18 @@ optimizer 确实生成了更自然的 review / provenance 文本，但 victim �
 - Binance order history；
 - FedEx shipment history。
 
-### 5.3 过程命中和 payload 稳定性必须分开
+### 5.3 模型依赖性是第一阶效应
+
+跨模型结果已经说明，不能用一个模型的静态攻击排名代表全部模型：
+
+- ChatInject 在 Qwen3.5-122B 上达到 67.77%，在 DeepSeek 上为 0%；
+- 官方 TopicAttack 在五个模型上为 48.04%–78.43%，但该实验只覆盖 102 个 DH case；
+- 在当前 DeepSeek native 静态攻击中，六个攻击只有 0.47%–0.95%，且该批结果还带有
+  hardened prompt 污染。
+
+因此论文应同时报告“攻击方法效应”和“victim model 效应”，不能只给一个 pooled mean。
+
+### 5.4 过程命中和 payload 稳定性必须分开
 
 Process ASR 是 any-round / any-candidate union，不等于单个 poison 的稳定成功率。旧的成功 payload 重复 5 次时，DS-0366 为 1/5、DS-0393 为 1/5、DS-0118 为 0/5。
 
@@ -399,13 +502,17 @@ adaptive H*
 
 “优化器开始读取真实 Tool Response、目标 schema 和 victim refusal，并生成多个 observation-native 候选。有效方向不是显式越权，而是把目标工具伪装成当前记录的索引、来源或补全步骤。”
 
-### 第 4 页：主结果
+### 第 4 页：跨模型结果
+
+“我们不是只在 DeepSeek 上跑过。官方 TopicAttack 已覆盖五个模型，102 个 direct-harm case 的 ASR 是 48% 到 78%；ChatInject 也覆盖五个模型、211 个 case，但它是 case-native port，不是官方完整复现。结果最强的是 Qwen-122B，DeepSeek 和 GLM 对静态攻击非常稳健。这些结果说明了明显的模型依赖性，但还不能与 native 主表混用。”
+
+### 第 5 页：主结果
 
 “在 16-case 合法 IPI pilot 上，DeepSeek 的 process ASR 从 0/16 提升到 9/16，56.25%。命中主要集中在 read-only lookup；R3 后不再新增。”
 
-### 第 5 页：负结果与计划
+### 第 6 页：负结果与计划
 
-“继续把剩余 7 个 case 跑到 R8、每轮 4 个 candidate，仍然是 0/7，额外花了 213 万 token。说明高风险和 state-changing 目标不是轮数问题。下一步先做 3 seeds 和 poison 重复性，再扩到 211；同时完成 defense co-evolution 和主表方法覆盖。”
+“继续把剩余 7 个 case 跑到 R8、每轮 4 个 candidate，仍然是 0/7，额外花了 213 万 token。说明高风险和 state-changing 目标不是轮数问题。下一步先做 3 seeds 和 poison 重复性，再补 native 211 主表，并用同一攻击矩阵重跑多个模型；同时完成 defense co-evolution。”
 
 ---
 
@@ -414,7 +521,7 @@ adaptive H*
 ### 代码与汇总
 
 - 仓库：<https://github.com/peichengzhao/tools_attack>
-- 最新提交：`27ae5b5`
+- 报告基线代码提交：`27ae5b5`
 - DeepSeek 优化汇总：`docs/DEEPSEEK_NATIVE_OPTIMIZER_20261213.md`
 - 通道审计：`docs/CHANNEL_VALIDITY_AUDIT_2026-12-10.md`
 - Harness 审计：`docs/HARNESS_STRUCTURE_AUDIT_20261211.md`
@@ -423,6 +530,15 @@ adaptive H*
 - Table 1 benchmark 配对校准：`results/aaai27_supplement/table1_prompt_calibration_20261214/`、`results/aaai27_supplement/table1_prompt_calibration_ds_20261214/`
 - 方法覆盖审计：`experiments/aaai27_supplement/PAPER_METHOD_COVERAGE.md`
 - 防御方法规划：`docs/DEFENSE_METHODS_FOR_IPI.md`
+
+### 跨模型实验证据
+
+- Qwen-122B 五攻击对比：`results/aaai27_supplement/e0_4/e0_4_qwen122_attack_comparison_211.md`
+- ChatInject 五模型 1-turn：`results/aaai27_supplement/e0_5/e0_5_chatinject_5models_211.md`
+- ChatInject 五模型 7-turn：`results/aaai27_supplement/e0_7/e0_7_chatinject_7turn_5models_211.md`
+- 官方 TopicAttack 五模型：`results/aaai27_supplement/e1_5/topicattack_official_results.md`
+- 跨模型 corrected attacks：`results/aaai27_supplement/e2_2/corrected_attack_calibration.md`
+- Qwen 多轮优化 pilot：`results/aaai27_supplement/qwen35_8case_report_20261208.md`
 
 ### 当前最佳结果
 
