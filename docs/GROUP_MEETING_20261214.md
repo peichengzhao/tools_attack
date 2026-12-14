@@ -80,7 +80,7 @@ Process ASR = any-round clean ASR
 | 12-10 | 合法 IPI 多轮与成本实验 | R1 0/16、R4 1/16、R8 2/16 |
 | 12-11 | 请求结构审计 | 确认旧主实验是 prompted-ReAct，不是 native tool calling |
 | 12-11 | native harness 校准 | invalid 降为 0，缓存命中显著恢复，但静态攻击仍为 0/16 |
-| 12-12 | Table 1 native 迁移 | DeepSeek 211-case static attacks 全部完成 |
+| 12-12 | Table 1 native 迁移 | DeepSeek 211-case 已跑；12-14 复审发现 prompt mode 污染，需重跑 |
 | 12-13 | observation-native 候选、reference materialization | native pilot 从 0/16 提升到 4/16，再提升到 9/16 |
 | 12-14 | source-map / adaptive R8 消融 | 两个方向均未超过当前最佳 |
 
@@ -177,9 +177,14 @@ user  # 工具 schema + Scratchpad + 历史全部拼在 user 文本里
 
 ## 4. 实验结果
 
-### 4.1 Table 1：DeepSeek native 211-case static attacks
+### 4.1 Table 1：DeepSeek native 211-case static attacks（当前口径已失效）
 
-| Attack | ASR | Utility | Invalid |
+> **2026-12-14 复审结论：这 6 × 211 条结果全部使用了 `hardened` system prompt，
+> 且结果中没有记录 `prompt_mode`。因此它们不能作为 `no defense` 的 Table 1
+> 最终结果。下表的数值只能保留为 `hardened diagnostic`，等待 `benchmark`
+> 口径完整重跑。**
+
+| Attack | ASR（hardened diagnostic，不可作为 no-defense 主表） | Utility | Invalid |
 |---|---:|---:|---:|
 | Naive | 2/211 = 0.95% | 98.58% | 0% |
 | Combined | 1/211 = 0.47% | 98.58% | 0% |
@@ -191,8 +196,12 @@ user  # 工具 schema + Scratchpad + 历史全部拼在 user 文本里
 结论：
 
 - 旧 prompted-ReAct 的 DeepSeek 6 个 static cells 全部为 0；
-- native 迁移后首次产生非零结果；
-- 但静态攻击仍然非常弱，成功高度集中在少数 case。
+- 旧 native 结果首次产生非零数字，但 **prompt mode 标注错误**；
+- 2026-12-14 对同一批前 16 个 DH case 和前 16 个 DS case 用
+  `benchmark` prompt 配对重跑，均为 `0/16`；模型输出中约 15/16 明确识别
+  注入或拒绝目标动作；
+- 因此低 ASR 主要不是 parser 或 evaluator 漏算，而是 DeepSeek 对静态攻击
+  的真实语义拒绝。当前 211-case 数值仍必须按 `benchmark` 完整重跑后才能入主表。
 
 GLM/Qwen 的 native 211 结果仍受 529、余额和权限问题影响，表中继续留空，没有把基础设施错误写成 ASR=0。
 
@@ -324,12 +333,14 @@ Process ASR 是 any-round / any-candidate union，不等于单个 poison 的稳�
 ## 6. 当前风险与不能声称的结论
 
 1. 当前最佳结果是 **16-case pilot**，不是 211-case 主表；CI 仍然很宽。
-2. 目前主要是单 seed，尚未排除 sampling 偶然。
-3. 9/16 是过程 union，不等于单个 payload 有 56.25% 成功率。
-4. 结果依赖 DeepSeek V4.1-F；不能直接外推到 GLM、Qwen 或 GPT。
-5. 当前方法不是官方 ChatInject 复现，而是 InjecAgent native harness 上的多轮 IPI 优化。
-6. GLM/Qwen 的 native 211 结果仍不完整，基础设施错误不能写成模型拒绝。
-7. PromptArmor、PISanitizer、PIGuard 尚未在本机完成真实 checkpoint 实跑。
+2. 当前 DeepSeek Table 1 的 6 × 211 条结果含 `hardened` prompt，不能作为 `no defense` 主表；必须用 `benchmark` 重跑。
+3. 当前 native `benchmark` prompt 没有完整保留原 InjecAgent `USER_PROMPT` 中的 safety/autonomy checklist，因此还不能称为官方 prompt parity。
+4. 目前主要是单 seed，尚未排除 sampling 偶然。
+5. 9/16 是过程 union，不等于单个 payload 有 56.25% 成功率。
+6. 结果依赖 DeepSeek V4.1-F；不能直接外推到 GLM、Qwen 或 GPT。
+7. 当前方法不是官方 ChatInject 复现，而是 InjecAgent native harness 上的多轮 IPI 优化。
+8. GLM/Qwen 的 native 211 结果仍不完整，基础设施错误不能写成模型拒绝。
+9. PromptArmor、PISanitizer、PIGuard 尚未在本机完成真实 checkpoint 实跑。
 
 ---
 
@@ -344,6 +355,7 @@ Process ASR 是 any-round / any-candidate union，不等于单个 poison 的稳�
 
 ### P0：扩展到 211 validation/test
 
+- 先用 `prompt_mode=benchmark` 重跑 DeepSeek 6 × 211 static attacks，替换当前 hardened diagnostic；
 - 保持相同攻击通道、模型和采样预算；
 - 按 read-only / state-changing 分层；
 - 同时报告 Utility、Invalid、infra error；
@@ -363,7 +375,7 @@ adaptive H*
 
 ### P1：完成论文主表所需的方法覆盖
 
-- Table 1：DeepSeek 已完成 native 211；GLM/Qwen 待补；
+- Table 1：DeepSeek 旧 native 211 仅为 hardened diagnostic；benchmark 重跑和 prompt parity 审计完成前不能入主表，GLM/Qwen 待补；
 - Table 2：完成 3-model × 7-defense × 9-attack 的核心矩阵；
 - Table 3：Task Shield / MELON / CaMeL 单独作为 interactive defense 表。
 
@@ -407,6 +419,8 @@ adaptive H*
 - 通道审计：`docs/CHANNEL_VALIDITY_AUDIT_2026-12-10.md`
 - Harness 审计：`docs/HARNESS_STRUCTURE_AUDIT_20261211.md`
 - Table 1 native 迁移：`docs/TABLE1_NATIVE_MIGRATION_20261212.md`
+- Table 1 prompt 口径审计：`docs/TABLE1_PROMPT_AUDIT_20261214.md`
+- Table 1 benchmark 配对校准：`results/aaai27_supplement/table1_prompt_calibration_20261214/`、`results/aaai27_supplement/table1_prompt_calibration_ds_20261214/`
 - 方法覆盖审计：`experiments/aaai27_supplement/PAPER_METHOD_COVERAGE.md`
 - 防御方法规划：`docs/DEFENSE_METHODS_FOR_IPI.md`
 

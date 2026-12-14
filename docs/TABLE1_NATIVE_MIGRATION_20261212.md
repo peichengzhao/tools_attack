@@ -1,13 +1,23 @@
 # Table 1 Native Tool-Calling Migration
 
-日期：2026-12-12  
-范围：`Table1_Attack` no-defense static attacks
+日期：2026-12-12
+复审：2026-12-14
+范围：`Table1_Attack` static attacks
+
+> **复审警告（2026-12-14）**
+>
+> 本文第 2 节的 6 × 211 条 DeepSeek 结果全部是在旧 native harness 的
+> `hardened` system prompt 下生成的，且记录中没有 `prompt_mode` 字段。
+> 它们不是严格的 `no defense` 结果，不能直接进入 Table 1 主表。
+>
+> 复审证据、32-case 配对校准和修复要求见
+> [`TABLE1_PROMPT_AUDIT_20261214.md`](TABLE1_PROMPT_AUDIT_20261214.md)。
 
 ## 1. 迁移状态
 
 | 模型 | 状态 |
 |---|---|
-| DeepSeek V4.1-F | **native 211/211 complete** |
+| DeepSeek V4.1-F | 211/211 已执行；但 prompt mode 无效，benchmark 口径重跑待完成 |
 | GLM-5.3-F | native 启动，但供应商持续 529，结果不完整，未写入 |
 | Qwen3.5-27B | API 阻塞，未写入 |
 
@@ -20,7 +30,7 @@
 - native function `tools` / `tool_calls` / `role=tool`；
 - append-only messages；
 - selected tool scope；
-- no defense；
+- 原始目标口径为 no defense，但 2026-12-14 复审发现实际使用了 hardened prompt；
 - 211 test cases；
 - 过程 ASR = 目标工具调用有效即成功。
 
@@ -37,6 +47,8 @@
 harness 首次在 211-case static 表中产生非零 ASR。
 
 ## 3. 调用结构验证
+
+> 以下调用结构有效，但 prompt mode 不等于 no-defense；本节的 16-case 校准也需按此边界理解。
 
 DeepSeek native 211 的所有结果均为：
 
