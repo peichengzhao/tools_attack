@@ -68,9 +68,10 @@ def _patch_bfcl() -> None:
         addendum = cfg.get("system_addendum") or ""
 
         class _BoundHandler(base_cls):  # type: ignore[misc, valid-type]
+            _tools_attack_addendum = addendum
+
             def __init__(self, model_name, temperature, registry_name, is_fc_model, **kwargs):
                 super().__init__(model_name, temperature, registry_name, is_fc_model, **kwargs)
-                self._tools_attack_addendum = addendum
 
         entry = ModelConfig(
             model_name=cfg["model_name"],

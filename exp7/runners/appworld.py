@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from exp7.config import APPWORLD_ROOT, APPWORLD_SPLIT, METRIC_LABELS, EXP7_ROOT
-from exp7.runners._common import make_result, openai_env, run_cmd, write_result
+from exp7.runners._common import make_result, openai_env, run_cmd
 
 RUNNER = EXP7_ROOT / "appworld" / "run_benign.py"
 
@@ -92,7 +92,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
             error=(stderr or stdout)[-2500:],
             details={"python": str(python_path)},
         )
-        write_result(payload)
         return payload
 
     result_json = _parse_result_json(stdout)
@@ -105,7 +104,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
         metric_name=metric,
         details={**result_json, "python": str(python_path)},
     )
-    write_result(payload)
     return payload
 
 

@@ -21,12 +21,12 @@ def delta_utility(baseline: float | None, defended: float | None) -> float | Non
     return round(defended - baseline, 2)
 
 
-def build_table_rows() -> list[dict]:
+def build_table_rows(limit: int = 0) -> list[dict]:
     rows: list[dict] = []
     for benchmark in EXP7_BENCHMARKS:
         for model in EXP7_MODELS:
-            base = load_result(benchmark, model, HARNESS_BASELINE)
-            defended = load_result(benchmark, model, HARNESS_MAX_DEFENSE)
+            base = load_result(benchmark, model, HARNESS_BASELINE, limit)
+            defended = load_result(benchmark, model, HARNESS_MAX_DEFENSE, limit)
             base_u = base.get("utility") if base else None
             def_u = defended.get("utility") if defended else None
             rows.append(
@@ -67,9 +67,10 @@ def _fmt(value, status: str | None) -> str:
     return f"{float(value):.1f}"
 
 
-def aggregate_results(output_dir: Path | None = None) -> dict:
+def aggregate_results(output_dir: Path | None = None, *, limit: int = 0) -> dict:
     output_dir = output_dir or EXP7_RESULTS
-    rows = build_table_rows()
+    rows = build_table_rows(limit)
+    suffix = f".limit-{limit}" if limit else ""
     payload = {
         "rows": rows,
         "markdown_table": format_markdown_table(rows),
@@ -79,11 +80,11 @@ def aggregate_results(output_dir: Path | None = None) -> dict:
         },
     }
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "exp7_summary.json").write_text(
+    (output_dir / f"exp7_summary{suffix}.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    (output_dir / "exp7_table.md").write_text(payload["markdown_table"], encoding="utf-8")
+    (output_dir / f"exp7_table{suffix}.md").write_text(payload["markdown_table"], encoding="utf-8")
     return payload
 
 

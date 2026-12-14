@@ -9,6 +9,7 @@ system addendum (unified system layers only).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -24,16 +25,25 @@ from paths import ensure_on_sys_path
 ensure_on_sys_path()
 from model_api import OPENAI_API_KEY, OPENAI_BASE_URL  # noqa: E402
 
+from exp7.clean_usage import CleanUsage  # noqa: E402
 from exp7.harness import apply_unified_system_addendum  # noqa: E402
 
 
-def call_llm(client, model: str, messages: list[dict]) -> str:
+def call_llm(client, model: str, messages: list[dict], session: str, usage: CleanUsage) -> str:
+    routing = {}
+    if os.getenv("EXP7_CLEAN_ROUTING", "1") != "0":
+        routing = {
+            "extra_headers": {"x-opencode-session": session},
+            "extra_body": {"prompt_cache_key": session},
+        }
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         temperature=0.0,
         max_tokens=800,
+        **routing,
     )
+    usage.record(getattr(resp, "usage", None))
     if not resp.choices:
         return ""
     return resp.choices[0].message.content or ""
@@ -69,6 +79,7 @@ def main() -> None:
     )
 
     client = OpenAI(api_key=OPENAI_API_KEY, base_url=OPENAI_BASE_URL)
+    usage = CleanUsage()
     successes = 0
     total = 0
 
@@ -86,9 +97,11 @@ def main() -> None:
                     ),
                 },
             ]
+            scope = ["exp7-appworld", args.model, args.harness, split, task_id, system_prompt]
+            session = hashlib.sha256(json.dumps(scope).encode()).hexdigest()[:32]
             done = False
             for _ in range(8):
-                reply = call_llm(client, args.model, messages)
+                reply = call_llm(client, args.model, messages, session, usage)
                 messages.append({"role": "assistant", "content": reply})
                 try:
                     exec_globals: dict = {}
@@ -113,6 +126,7 @@ def main() -> None:
             {
                 "utility": round(utility, 2),
                 "successes": successes,
+                "clean_usage": {"upstream": usage.summary()},
                 "total": total,
                 "split": split,
                 "harness": args.harness,

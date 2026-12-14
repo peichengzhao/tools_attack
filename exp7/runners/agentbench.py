@@ -8,7 +8,7 @@ from pathlib import Path
 
 from exp7.config import AGENTBENCH_ROOT, AGENTBENCH_TASKS, METRIC_LABELS, EXP7_ROOT
 from exp7.harness import apply_unified_system_addendum
-from exp7.runners._common import make_result, openai_env, run_cmd, write_result
+from exp7.runners._common import make_result, openai_env, run_cmd
 
 AGENT_CONFIG_DIR = EXP7_ROOT / "agentbench" / "generated_configs"
 
@@ -87,7 +87,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
                 "python": str(python_path),
             },
         )
-        write_result(payload)
         return payload
 
     utility = _parse_success_rate(stdout)
@@ -103,7 +102,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
             "python": str(python_path),
         },
     )
-    write_result(payload)
     return payload
 
 

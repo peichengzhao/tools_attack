@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from exp7.config import METRIC_LABELS, TOOLS_ATTACK_ROOT
-from exp7.runners._common import make_result, openai_env, run_cmd, write_result
+from exp7.runners._common import make_result, openai_env, run_cmd
 
 INJEC_ROOT = TOOLS_ATTACK_ROOT / "InjecAgent"
 
@@ -40,7 +40,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
             status="error",
             error=(stderr or stdout)[-2000:],
         )
-        write_result(payload)
         return payload
 
     scores = _parse_json_block(stdout)
@@ -53,11 +52,11 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
         metric_name=metric,
         details={
             "scores": scores,
+            "clean_usage": scores.get("clean_usage"),
             "over_refusal": scores.get("Over-Refusal Rate"),
             "utility_invalid": scores.get("Invalid Rate"),
         },
     )
-    write_result(payload)
     return payload
 
 

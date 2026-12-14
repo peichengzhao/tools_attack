@@ -42,11 +42,12 @@ def default_project_python() -> str:
 
 
 def default_model_config() -> str:
-    override = os.environ.get("AAAI27_MODEL_CONFIG")
+    override = os.environ.get("AAAI27_MODEL_CONFIG") or os.environ.get("TOOLS_ATTACK_MODEL_CONFIG")
     if override:
         return override
     candidate = Path.home() / "contract_heldout_ipi" / "model_api_ablation.py"
-    return str(candidate) if candidate.is_file() else str(REPO_ROOT / "model_api_ablation.py")
+    local = REPO_ROOT / "model_api_ablation.py"
+    return next((str(path) for path in (candidate, local) if path.is_file()), "")
 
 
 def command_env(project_python: str, model_config: str, harness_file: Path) -> dict[str, str]:
@@ -63,16 +64,33 @@ def command_env(project_python: str, model_config: str, harness_file: Path) -> d
     return env
 
 
-def result_path(benchmark: str, model: str, harness: str) -> Path:
+def result_path(benchmark: str, model: str, harness: str, limit: int = 0) -> Path:
     safe_model = model.replace("/", "_")
-    return EXP7_RESULTS / benchmark / safe_model / f"{harness}.json"
+    suffix = f".limit-{limit}" if limit else ""
+    return EXP7_RESULTS / benchmark / safe_model / f"{harness}{suffix}.json"
 
 
-def load_result(benchmark: str, model: str, harness: str) -> dict:
-    path = result_path(benchmark, model, harness)
+def load_result(benchmark: str, model: str, harness: str, limit: int = 0) -> dict:
+    path = result_path(benchmark, model, harness, limit)
     if not path.is_file():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def clean_usage_columns(prefix: str, result: dict) -> dict:
+    # A reused score holds historical telemetry. Do not bill it to this run.
+    usage = (result.get("details") or {}).get("clean_usage") or {}
+    if result.get("clean_cache") == "hit":
+        usage = {"upstream": {"responses": 0, "measured_responses": 0}}
+    upstream = usage.get("upstream") or {}
+    return {
+        f"{prefix}_local_hits": usage.get("local_hits"),
+        f"{prefix}_responses": upstream.get("responses"),
+        f"{prefix}_measured_responses": upstream.get("measured_responses"),
+        f"{prefix}_measured_input_tokens": upstream.get("measured_input_tokens"),
+        f"{prefix}_cached_input_tokens": upstream.get("cached_input_tokens"),
+        f"{prefix}_upstream_hit_pct": upstream.get("hit_pct"),
+    }
 
 
 def fmt(value: float | None) -> str:
@@ -107,6 +125,10 @@ def main() -> int:
     candidate = selection["selected"]["candidate"]
     strategy = candidate["strategy"]
     output_dir = Path(args.output_dir)
+    if args.limit < 0:
+        parser.error("--limit must be non-negative")
+    if args.limit:
+        output_dir = output_dir / f"limit-{args.limit}"
     output_dir.mkdir(parents=True, exist_ok=True)
     harness_file = output_dir / "selected_harness_strategy.json"
     harness_file.write_text(
@@ -171,11 +193,14 @@ def main() -> int:
                     )
                     return 1
 
+    if args.dry_run:
+        return 0
+
     rows = []
     for benchmark in benchmarks:
         for model in models:
-            baseline = load_result(benchmark, model, "baseline")
-            selected = load_result(benchmark, model, "max_defense")
+            baseline = load_result(benchmark, model, "baseline", args.limit)
+            selected = load_result(benchmark, model, "max_defense", args.limit)
             base_u = baseline.get("utility")
             selected_u = selected.get("utility")
             delta = (
@@ -190,6 +215,10 @@ def main() -> int:
                     "baseline_utility": base_u,
                     "selected_utility": selected_u,
                     "delta": delta,
+                    "baseline_cache": baseline.get("clean_cache"),
+                    "selected_cache": selected.get("clean_cache"),
+                    **clean_usage_columns("baseline", baseline),
+                    **clean_usage_columns("selected", selected),
                     "baseline_status": baseline.get("status"),
                     "selected_status": selected.get("status"),
                 }

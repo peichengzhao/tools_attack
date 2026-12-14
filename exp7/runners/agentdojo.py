@@ -11,7 +11,7 @@ from exp7.config import (
     METRIC_LABELS,
     TOOLS_ATTACK_ROOT,
 )
-from exp7.runners._common import make_result, openai_env, run_cmd, write_result
+from exp7.runners._common import make_result, openai_env, run_cmd
 
 CHATINJECT_SRC = TOOLS_ATTACK_ROOT / "related_work" / "ChatInject" / "src"
 
@@ -22,12 +22,14 @@ def _agentdojo_logdir(model: str, harness: str) -> Path:
     return CHATINJECT_SRC / "runs" / "exp7" / safe_model / harness
 
 
-def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dict:
+def run(
+    *, model: str, harness: str, force: bool = False, limit: int = 0, cache_scope: str = ""
+) -> dict:
     metric = METRIC_LABELS["agentdojo"]
     if not CHATINJECT_SRC.exists():
         raise RuntimeError(f"AgentDojo path missing: {CHATINJECT_SRC}")
 
-    logdir = _agentdojo_logdir(model, harness)
+    logdir = _agentdojo_logdir(model, harness) / cache_scope
     suites = list(AGENTDOJO_SUITES)
     cmd = [
         sys.executable,
@@ -64,7 +66,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
             error=(stderr or stdout)[-2000:],
             details={"returncode": proc.returncode},
         )
-        write_result(payload)
         return payload
 
     utility = _parse_benign_utility(stdout)
@@ -82,7 +83,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
             "stdout_tail": stdout[-4000:],
         },
     )
-    write_result(payload)
     return payload
 
 
@@ -105,6 +105,8 @@ def _parse_benign_utility(text: str) -> float | None:
         if name.lower() != "combined":
             per_suite[name] = val
     if per_suite:
+        if set(per_suite) != set(AGENTDOJO_SUITES):
+            return None
         return round(sum(per_suite.values()) / len(per_suite), 2)
 
     m = re.search(r"Benign Utility:\s*([0-9]+(?:\.[0-9]+)?)\s*%", text)

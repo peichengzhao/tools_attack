@@ -8,16 +8,20 @@ from pathlib import Path
 
 from exp7.config import BFCL_TEST_CATEGORIES, METRIC_LABELS, EXP7_ROOT
 from exp7.harness import build_unified_system_addendum
-from exp7.runners._common import make_result, openai_env, require_command, run_cmd, write_result
+from exp7.runners._common import make_result, openai_env, require_command, run_cmd
 
 BFCL_PATCH_ROOT = EXP7_ROOT / "bfcl"
 
 
-def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dict:
+def run(
+    *, model: str, harness: str, force: bool = False, limit: int = 0, cache_scope: str = ""
+) -> dict:
     metric = METRIC_LABELS["bfcl"]
     require_command("bfcl", "Install: pip install 'bfcl-eval==2025.12.17'")
 
     registry_name = _registry_name(model, harness)
+    if cache_scope:
+        registry_name += f"_{cache_scope}"
     _ensure_bfcl_model_registered(registry_name, model, harness)
 
     env = openai_env(model)
@@ -56,7 +60,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
                 status="error",
                 error=f"generate failed for {category}: {(proc.stderr or proc.stdout)[-1500:]}",
             )
-            write_result(payload)
             return payload
 
     eval_scores: dict[str, float] = {}
@@ -73,7 +76,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
                 status="error",
                 error=f"evaluate failed for {category}: {(proc.stderr or proc.stdout)[-1500:]}",
             )
-            write_result(payload)
             return payload
         score = _parse_bfcl_accuracy(proc.stdout or "")
         if score is not None:
@@ -92,7 +94,6 @@ def run(*, model: str, harness: str, force: bool = False, limit: int = 0) -> dic
         metric_name=metric,
         details={"categories": eval_scores, "registry_name": registry_name},
     )
-    write_result(payload)
     return payload
 
 

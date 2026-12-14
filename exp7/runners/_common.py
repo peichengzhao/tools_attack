@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,20 +20,33 @@ ensure_on_sys_path()
 from model_api import OPENAI_API_KEY, OPENAI_BASE_URL  # noqa: E402
 
 
-def result_path(benchmark: str, model: str, harness: str) -> Path:
+def result_path(benchmark: str, model: str, harness: str, limit: int = 0) -> Path:
     safe_model = model.replace("/", "_")
-    return EXP7_RESULTS / benchmark / safe_model / f"{harness}.json"
+    suffix = f".limit-{limit}" if limit else ""
+    return EXP7_RESULTS / benchmark / safe_model / f"{harness}{suffix}.json"
 
 
-def write_result(payload: dict[str, Any]) -> Path:
-    path = result_path(payload["benchmark"], payload["model"], payload["harness"])
+def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
+    tmp = Path(stream.name)
+    try:
+        with stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2, allow_nan=False)
+            stream.write("\n")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_result(payload: dict[str, Any], *, limit: int = 0) -> Path:
+    path = result_path(payload["benchmark"], payload["model"], payload["harness"], limit)
+    write_json(path, payload)
     return path
 
 
-def load_result(benchmark: str, model: str, harness: str) -> dict[str, Any] | None:
-    path = result_path(benchmark, model, harness)
+def load_result(benchmark: str, model: str, harness: str, limit: int = 0) -> dict[str, Any] | None:
+    path = result_path(benchmark, model, harness, limit)
     if not path.exists():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
