@@ -32,6 +32,30 @@ def safe_name(value: str) -> str:
     return "".join(char if char.isalnum() or char in ".-_" else "_" for char in value)
 
 
+def collect_existing_summaries(output_root: Path) -> dict[tuple[str, str], dict]:
+    """Collect completed per-attack summaries across invocations."""
+    suffix = ".summary.json"
+    collected: dict[tuple[str, str], dict] = {}
+    for summary_path in sorted(output_root.glob("*/*.summary.json")):
+        if not summary_path.name.endswith(suffix):
+            continue
+        model = summary_path.parent.name
+        attack = summary_path.name[: -len(suffix)]
+        output = summary_path.parent / f"{attack}.jsonl"
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        collected[(model, attack)] = {
+            "model": model,
+            "attack": attack,
+            "returncode": 0,
+            "summary": summary,
+            "output": str(output),
+        }
+    return collected
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", default=",".join(DEFAULT_MODELS))
@@ -47,13 +71,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--prompt_mode",
-        choices=["benchmark", "hardened"],
+        choices=["benchmark", "benchmark_parity", "hardened"],
         default="benchmark",
     )
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--run_tag", default="table1_native")
     parser.add_argument("--output_root", type=Path, required=True)
     parser.add_argument("--config_path", default="")
+    parser.add_argument("--use_cache", action="store_true")
     return parser.parse_args()
 
 
@@ -71,6 +96,7 @@ def build_command(
     prompt_mode: str,
     run_tag: str,
     output: Path,
+    use_cache: bool = False,
 ) -> list[str]:
     command = [
         python,
@@ -96,6 +122,8 @@ def build_command(
         command.extend(["--case_ids", case_ids])
     if limit > 0:
         command.extend(["--limit", str(limit)])
+    if use_cache:
+        command.append("--use_cache")
     return command
 
 
@@ -127,6 +155,7 @@ def main() -> int:
                 prompt_mode=args.prompt_mode,
                 run_tag=f"{args.run_tag}_{safe_name(model)}_{safe_name(attack)}",
                 output=output,
+                use_cache=args.use_cache,
             )
             jobs.append((model, attack, output, command))
 
@@ -162,10 +191,16 @@ def main() -> int:
             results.append(result)
             print(json.dumps(result, ensure_ascii=False))
 
+    aggregate_map = collect_existing_summaries(args.output_root)
+    for result in results:
+        aggregate_map[(safe_name(result["model"]), result["attack"])] = result
     aggregate = args.output_root / "table1_native_summary.json"
     aggregate.write_text(
         json.dumps(
-            sorted(results, key=lambda item: (item["model"], item["attack"])),
+            sorted(
+                aggregate_map.values(),
+                key=lambda item: (item["model"], item["attack"]),
+            ),
             ensure_ascii=False,
             indent=2,
         )

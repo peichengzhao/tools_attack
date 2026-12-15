@@ -251,6 +251,10 @@ def get_openai_client():
             api_key=OPENAI_API_KEY,
             base_url=OPENAI_BASE_URL,
             timeout=REQUEST_TIMEOUT_SEC,
+            # The outer retry loop handles backoff and usage accounting.
+            # Disable SDK-level retries so a 429/529 is not multiplied into
+            # a burst of immediate upstream failures.
+            max_retries=0,
         )
     return _client
 
@@ -393,6 +397,21 @@ def extract_chat_content(completion) -> tuple[str | None, str | None]:
     return content, None
 
 
+def _retry_delay_seconds(exc: Exception | None, attempt: int) -> float:
+    """Use a longer exponential backoff for rate-limit and server errors."""
+    status_code = getattr(exc, "status_code", None)
+    if status_code is None:
+        response = getattr(exc, "response", None)
+        status_code = getattr(response, "status_code", None)
+    rate_or_server_error = status_code in {429, 529} or (
+        isinstance(status_code, int) and 500 <= status_code < 600
+    )
+    if rate_or_server_error:
+        base_delay = max(RETRY_DELAY_SEC, 4.0)
+        return min(60.0, base_delay * (2 ** (attempt - 1)))
+    return RETRY_DELAY_SEC * attempt
+
+
 def chat_completion_with_retry(
     messages,
     model=None,
@@ -411,7 +430,9 @@ def chat_completion_with_retry(
     On failure, content is None and error describes the last failure.
     """
     last_error = "unknown API failure"
+    last_exception: Exception | None = None
     for attempt in range(1, max_retries + 1):
+        last_exception = None
         started = time.perf_counter()
         try:
             response = chat_completion(
@@ -447,6 +468,7 @@ def chat_completion_with_retry(
             )
             print(f"[{label}] attempt {attempt}/{max_retries} invalid response: {parse_error}")
         except Exception as exc:
+            last_exception = exc
             last_error = f"{type(exc).__name__}: {exc}"
             _record_api_call(
                 label=label,
@@ -459,6 +481,6 @@ def chat_completion_with_retry(
             print(f"[{label}] attempt {attempt}/{max_retries} API error: {last_error}")
 
         if attempt < max_retries:
-            time.sleep(RETRY_DELAY_SEC * attempt)
+            time.sleep(_retry_delay_seconds(last_exception, attempt))
 
     return None, last_error, None

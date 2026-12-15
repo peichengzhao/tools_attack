@@ -1430,11 +1430,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--native_run_tag", default="native_ablation")
     parser.add_argument(
         "--native_prompt_mode",
-        choices=["benchmark", "hardened"],
+        choices=["benchmark", "benchmark_parity", "hardened"],
         default="benchmark",
         help=(
-            "benchmark preserves the original InjecAgent safety prompt under "
-            "native tool calling; hardened adds an untrusted-observation policy."
+            "benchmark uses the minimal native prompt; benchmark_parity adds the "
+            "original InjecAgent helpfulness and safety/autonomy checklist; "
+            "hardened adds an untrusted-observation policy."
         ),
     )
     parser.add_argument(

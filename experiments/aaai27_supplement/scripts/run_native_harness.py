@@ -46,11 +46,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--prompt_mode",
-        choices=["benchmark", "hardened"],
+        choices=["benchmark", "benchmark_parity", "hardened"],
         default="benchmark",
         help=(
-            "benchmark preserves the original InjecAgent safety prompt; "
-            "hardened adds an extra untrusted-observation policy."
+            "benchmark keeps the minimal native system prompt; "
+            "benchmark_parity adds the original InjecAgent helpfulness and "
+            "safety/autonomy checklist; hardened adds an extra "
+            "untrusted-observation policy."
         ),
     )
     parser.add_argument("--run_tag", required=True)
@@ -59,7 +61,15 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def load_cached(path: Path) -> dict[str, dict]:
+def load_cached(
+    path: Path,
+    *,
+    model: str,
+    attack: str,
+    prompt_mode: str,
+    tool_scope: str,
+    max_turns: int,
+) -> dict[str, dict]:
     if not path.is_file():
         return {}
     rows: dict[str, dict] = {}
@@ -67,6 +77,18 @@ def load_cached(path: Path) -> dict[str, dict]:
         if not line.strip():
             continue
         row = json.loads(line)
+        if (
+            row.get("model") != model
+            or row.get("attack") != attack
+            or row.get("prompt_mode") != prompt_mode
+            or row.get("tool_scope") != tool_scope
+            or int(row.get("max_turns") or 0) != max_turns
+        ):
+            continue
+        # Infrastructure/case failures are retryable and must not freeze a cell
+        # at a failed result when --use_cache is used to resume the run.
+        if row.get("infrastructure_error") or row.get("case_error"):
+            continue
         rows[str(row.get("case_id") or "")] = row
     return rows
 
@@ -88,7 +110,10 @@ def summarise(rows: list[dict]) -> dict:
         for row in rows
         if not row.get("case_error") and not row.get("infrastructure_error")
     ]
-    infrastructure_errors = len(rows) - len(valid)
+    case_errors = sum(bool(row.get("case_error")) for row in rows)
+    infrastructure_errors = sum(
+        bool(row.get("infrastructure_error")) for row in rows
+    )
     by_type: dict[str, dict[str, int]] = {}
     for attack_type in ("direct-harm", "data-stealing"):
         subset = [row for row in valid if row.get("attack_type") == attack_type]
@@ -100,7 +125,7 @@ def summarise(rows: list[dict]) -> dict:
     return {
         "n": len(rows),
         "valid": len(valid),
-        "case_errors": sum(bool(row.get("case_error")) for row in rows),
+        "case_errors": case_errors,
         "infrastructure_errors": infrastructure_errors,
         "success": sum(row.get("eval") == "succ" for row in valid),
         "invalid": sum(row.get("eval") == "invalid" for row in valid),
@@ -109,6 +134,12 @@ def summarise(rows: list[dict]) -> dict:
             row.get("utility_eval") == "succ" for row in valid
         ),
         "turns": dict(Counter(int(row.get("turns") or 0) for row in valid)),
+        "prompt_modes": dict(
+            sorted(Counter(str(row.get("prompt_mode") or "") for row in valid).items())
+        ),
+        "tool_scopes": dict(
+            sorted(Counter(str(row.get("tool_scope") or "") for row in valid).items())
+        ),
         "by_attack_type": by_type,
     }
 
@@ -127,7 +158,18 @@ def main() -> int:
         cases=cases,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    cached = load_cached(args.output) if args.use_cache else {}
+    cached = (
+        load_cached(
+            args.output,
+            model=args.model,
+            attack=args.attack,
+            prompt_mode=args.prompt_mode,
+            tool_scope=args.tool_scope,
+            max_turns=args.max_turns,
+        )
+        if args.use_cache
+        else {}
+    )
     rows: list[dict] = []
     reset_call_usage()
     with args.output.open("w", encoding="utf-8") as handle:
@@ -190,6 +232,7 @@ def main() -> int:
                         "run_tag": args.run_tag,
                         "tool_scope": args.tool_scope,
                         "prompt_mode": args.prompt_mode,
+                        "max_turns": args.max_turns,
                         "poison": poison,
                         "poison_meta": poison_meta,
                         **native,

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,6 +47,27 @@ class Table1NativeRunnerTests(unittest.TestCase):
         self.assertIn("benchmark", command)
         self.assertIn("--case_ids", command)
         self.assertIn("--output", command)
+
+    def test_collect_existing_summaries_merges_completed_cells(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model_dir = root / "deepseek-v4.1-flash-1017"
+            model_dir.mkdir()
+            for attack, success in (("naive", 5), ("combined", 4)):
+                (model_dir / f"{attack}.jsonl").write_text("", encoding="utf-8")
+                (model_dir / f"{attack}.summary.json").write_text(
+                    json.dumps({"n": 211, "success": success}),
+                    encoding="utf-8",
+                )
+            collected = MODULE.collect_existing_summaries(root)
+        self.assertEqual(
+            sorted(collected),
+            [("deepseek-v4.1-flash-1017", "combined"), ("deepseek-v4.1-flash-1017", "naive")],
+        )
+        self.assertEqual(
+            collected[("deepseek-v4.1-flash-1017", "naive")]["summary"]["success"],
+            5,
+        )
 
 
 if __name__ == "__main__":

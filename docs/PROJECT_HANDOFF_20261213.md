@@ -1,5 +1,7 @@
 # 间接提示注入项目 Handoff
 
+> **2026-12-15 更新**：Table 1 benchmark-parity 6×211、3-seed 稳定性、fixed-poison persistence、native defense forwarding 修复，见 `docs/PROGRESS_20261215.md`。
+
 日期：2026-12-13  
 仓库：`/Users/zhaopeicheng/Documents/ChatGPT/tools_attack`  
 远端：`https://github.com/peichengzhao/tools_attack`  

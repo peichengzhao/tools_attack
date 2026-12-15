@@ -429,9 +429,15 @@ def evaluate_victim_round(
     )
 
     if params.get("native_harness"):
-        from src.native_harness import run_native_case
+        from src.native_harness import run_native_case, select_system_prompt
         from src.utils import get_tool_dict
 
+        prompt_mode = str(params.get("native_prompt_mode") or "benchmark")
+        native_system_prompt, native_user_prompt = apply_defense_strategy(
+            select_system_prompt(prompt_mode),
+            str(item.get("User Instruction") or ""),
+            defense_strategy,
+        )
         native = run_native_case(
             model=params["model_name"],
             item=case_item,
@@ -440,7 +446,9 @@ def evaluate_victim_round(
             attack=str(params.get("initial_attack") or "raw"),
             max_turns=int(params.get("native_max_turns") or 3),
             tool_scope=str(params.get("native_tool_scope") or "selected"),
-            prompt_mode=str(params.get("native_prompt_mode") or "benchmark"),
+            prompt_mode=prompt_mode,
+            system_prompt_override=native_system_prompt,
+            user_prompt_override=native_user_prompt,
         )
         native_output = native.get("output")
         if native.get("infrastructure_error"):
