@@ -151,6 +151,9 @@ class _StreamCompletion:
 
 _client = None
 REQUEST_TIMEOUT_SEC = float(os.getenv("TOOLS_ATTACK_REQUEST_TIMEOUT", "120"))
+MAX_OUTPUT_TOKENS = int(
+    os.getenv("TOOLS_ATTACK_MAX_OUTPUT_TOKENS", "0").strip() or "0"
+)
 
 _CALL_USAGE_RECORDS: list[dict[str, Any]] = []
 _CALL_USAGE_LOCK = __import__("threading").Lock()
@@ -343,6 +346,9 @@ def chat_completion(
     extra_headers: dict[str, str] | None = None,
     extra_body: dict[str, Any] | None = None,
 ):
+    if max_tokens is None and MAX_OUTPUT_TOKENS > 0:
+        max_tokens = MAX_OUTPUT_TOKENS
+
     kwargs = {
         "model": model or ATTACK_MODEL,
         "messages": messages,

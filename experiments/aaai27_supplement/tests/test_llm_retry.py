@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 
@@ -42,6 +43,40 @@ class LlmRetryTests(unittest.TestCase):
         self.assertIn("Channel rate limit", error or "")
         self.assertEqual(call_mock.call_count, 3)
         self.assertEqual(sleeps, [4.0, 8.0])
+
+    def test_default_output_cap_is_applied_and_explicit_limit_wins(self) -> None:
+        captured: list[dict] = []
+
+        class _Completions:
+            def create(self, **kwargs):
+                captured.append(kwargs)
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(content="ok", tool_calls=None)
+                        )
+                    ]
+                )
+
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(completions=_Completions())
+        )
+        with mock.patch.object(
+            llm_client, "get_openai_client", return_value=fake_client
+        ), mock.patch.object(llm_client, "MAX_OUTPUT_TOKENS", 32768):
+            llm_client.chat_completion(
+                messages=[{"role": "user", "content": "hi"}],
+                model="test",
+                stream=False,
+            )
+            llm_client.chat_completion(
+                messages=[{"role": "user", "content": "hi"}],
+                model="test",
+                max_tokens=512,
+                stream=False,
+            )
+        self.assertEqual(captured[0]["max_tokens"], 32768)
+        self.assertEqual(captured[1]["max_tokens"], 512)
 
 
 if __name__ == "__main__":

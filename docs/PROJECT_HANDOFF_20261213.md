@@ -371,6 +371,13 @@ repository checks passed
 GitHub Actions passed
 ```
 
+## P1 进展（2026-12-16）
+
+- 新增 `docs/P1_NATIVE_COEVOLUTION_20261216.md`：native defense co-evolution 16-case pilot 已完成。
+- 结果：no defense 9/16 (56.25%)、fixed H04 0/16 (0%)、adaptive H* 7/16 (43.75%)；三组均 0 invalid / 0 case error。
+- 固定 H04 仍是旧 case-specific artifact，只作 diagnostic；adaptive 后 5 条因 k2 渠道限流使用 k5 逐 case 补跑并设置 32768 output cap，正式定稿前需要统一配置重跑。
+- `InjecAgent/src/llm_client.py` 新增可选 `TOOLS_ATTACK_MAX_OUTPUT_TOKENS` 环境变量（默认 0）。
+
 ## 11. 新对话开场建议
 
 可以直接在新对话中粘贴：
