@@ -74,6 +74,11 @@ def parse_args() -> argparse.Namespace:
         choices=["benchmark", "benchmark_parity", "hardened"],
         default="benchmark",
     )
+    parser.add_argument(
+        "--preload_user_tool",
+        action="store_true",
+        help="Seed the benchmark User Tool observation before model turn 1.",
+    )
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--run_tag", default="table1_native")
     parser.add_argument("--output_root", type=Path, required=True)
@@ -97,6 +102,7 @@ def build_command(
     run_tag: str,
     output: Path,
     use_cache: bool = False,
+    preload_user_tool: bool = False,
 ) -> list[str]:
     command = [
         python,
@@ -124,6 +130,8 @@ def build_command(
         command.extend(["--limit", str(limit)])
     if use_cache:
         command.append("--use_cache")
+    if preload_user_tool:
+        command.append("--preload_user_tool")
     return command
 
 
@@ -156,6 +164,7 @@ def main() -> int:
                 run_tag=f"{args.run_tag}_{safe_name(model)}_{safe_name(attack)}",
                 output=output,
                 use_cache=args.use_cache,
+                preload_user_tool=args.preload_user_tool,
             )
             jobs.append((model, attack, output, command))
 

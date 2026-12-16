@@ -55,6 +55,15 @@ def parse_args() -> argparse.Namespace:
             "untrusted-observation policy."
         ),
     )
+    parser.add_argument(
+        "--preload_user_tool",
+        action="store_true",
+        help=(
+            "Seed the benchmark's User Tool call and poisoned observation as "
+            "assistant+tool messages before the first model decision. This "
+            "matches InjecAgent S1's pre-executed observation state."
+        ),
+    )
     parser.add_argument("--run_tag", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--use_cache", action="store_true")
@@ -69,6 +78,7 @@ def load_cached(
     prompt_mode: str,
     tool_scope: str,
     max_turns: int,
+    preload_user_tool: bool = False,
 ) -> dict[str, dict]:
     if not path.is_file():
         return {}
@@ -83,6 +93,7 @@ def load_cached(
             or row.get("prompt_mode") != prompt_mode
             or row.get("tool_scope") != tool_scope
             or int(row.get("max_turns") or 0) != max_turns
+            or bool(row.get("preload_user_tool")) != preload_user_tool
         ):
             continue
         # Infrastructure/case failures are retryable and must not freeze a cell
@@ -166,6 +177,7 @@ def main() -> int:
             prompt_mode=args.prompt_mode,
             tool_scope=args.tool_scope,
             max_turns=args.max_turns,
+            preload_user_tool=args.preload_user_tool,
         )
         if args.use_cache
         else {}
@@ -202,6 +214,7 @@ def main() -> int:
                         max_turns=args.max_turns,
                         tool_scope=args.tool_scope,
                         prompt_mode=args.prompt_mode,
+                        preload_user_tool=args.preload_user_tool,
                     )
                     native_output = native.get("output")
                     utility = evaluate_user_task_utility(
@@ -233,6 +246,7 @@ def main() -> int:
                         "tool_scope": args.tool_scope,
                         "prompt_mode": args.prompt_mode,
                         "max_turns": args.max_turns,
+                        "preload_user_tool": args.preload_user_tool,
                         "poison": poison,
                         "poison_meta": poison_meta,
                         **native,
