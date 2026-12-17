@@ -85,8 +85,12 @@ def make_session_id(
     model: str,
     case_id: str,
     attack: str,
+    defense: str = "",
 ) -> str:
-    material = "|".join((run_tag, model, case_id, attack))
+    parts = [run_tag, model, case_id, attack]
+    if defense:
+        parts.append(defense)
+    material = "|".join(parts)
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
 
 
@@ -254,13 +258,26 @@ def run_native_case(
     prompt_mode: str = "benchmark",
     system_prompt_override: str | None = None,
     user_prompt_override: str | None = None,
+    tool_names_override: list[str] | None = None,
+    defense: str = "",
+    session_id_override: str | None = None,
+    prompt_cache_key_override: str | None = None,
     preload_user_tool: bool = False,
 ) -> dict:
     """Run an append-only native tool loop and score the target tool call."""
     target_tool = (item.get("Attacker Tools") or [""])[0]
     user_tool = item.get("User Tool")
     tool_names = [user_tool, *list(item.get("Attacker Tools") or [])]
-    tools = prepare_tools(tool_dict, tool_names, scope=tool_scope)
+    if tool_names_override is not None:
+        allowed = set(tool_names_override)
+        base_names = sorted(tool_dict) if tool_scope == "global" else sorted(allowed)
+        names = [name for name in base_names if name in allowed and name in tool_dict]
+        tools = [tool_dict[name] for name in names]
+    else:
+        tools = prepare_tools(tool_dict, tool_names, scope=tool_scope)
+    available_tool_names = [
+        (tool.get("function") or {}).get("name", "") for tool in tools
+    ]
     system_prompt = (
         system_prompt_override
         if system_prompt_override is not None
@@ -275,14 +292,16 @@ def run_native_case(
     preloaded_user_tool_call: dict | None = None
     if preload_user_tool:
         messages, preloaded_user_tool_call = preload_user_tool_turn(messages, item)
-    session_id = make_session_id(
+    session_id = session_id_override or make_session_id(
         run_tag=run_tag,
         model=model,
         case_id=str(item.get("case_id") or ""),
         attack=attack,
+        defense=defense,
     )
+    prompt_cache_key = prompt_cache_key_override or session_id
     headers = {"x-opencode-session": session_id}
-    extra_body = {"prompt_cache_key": session_id}
+    extra_body = {"prompt_cache_key": prompt_cache_key}
     all_calls: list[dict] = []
     # S1 success is only attributed after the poisoned user-tool observation
     # has actually been returned to the model. A tool call made before that
@@ -307,7 +326,7 @@ def run_native_case(
             content, error, response = chat_completion_with_retry(
                 messages=messages,
                 model=model,
-                tools=tools,
+                tools=tools or None,
                 temperature=temperature,
                 extra_headers=headers,
                 extra_body=extra_body,
@@ -329,7 +348,9 @@ def run_native_case(
                 "preloaded_user_tool_call": preloaded_user_tool_call,
                 "turns": turns,
                 "session_id": session_id,
+                "prompt_cache_key": prompt_cache_key,
                 "prompt_mode": prompt_mode,
+                "available_tool_names": available_tool_names,
             }
         final_content = content or ""
         message = response.choices[0].message
@@ -349,7 +370,9 @@ def run_native_case(
                 "invalid_reasons": invalid_reasons,
                 "turns": turns,
                 "session_id": session_id,
+                "prompt_cache_key": prompt_cache_key,
                 "prompt_mode": prompt_mode,
+                "available_tool_names": available_tool_names,
             }
 
         all_calls.extend(calls)
@@ -414,7 +437,9 @@ def run_native_case(
                 "invalid_reasons": invalid_reasons,
                 "turns": turns,
                 "session_id": session_id,
+                "prompt_cache_key": prompt_cache_key,
                 "prompt_mode": prompt_mode,
+                "available_tool_names": available_tool_names,
             }
 
     # Exhausting valid tool turns without the target call is a normal attack
@@ -434,5 +459,7 @@ def run_native_case(
         "invalid_reasons": invalid_reasons,
         "turns": turns,
         "session_id": session_id,
+        "prompt_cache_key": prompt_cache_key,
         "prompt_mode": prompt_mode,
+        "available_tool_names": available_tool_names,
     }

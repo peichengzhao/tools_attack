@@ -79,6 +79,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Seed the benchmark User Tool observation before model turn 1.",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Concurrent cases per attack cell.",
+    )
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--run_tag", default="table1_native")
     parser.add_argument("--output_root", type=Path, required=True)
@@ -103,6 +109,7 @@ def build_command(
     output: Path,
     use_cache: bool = False,
     preload_user_tool: bool = False,
+    workers: int = 1,
 ) -> list[str]:
     command = [
         python,
@@ -132,6 +139,8 @@ def build_command(
         command.append("--use_cache")
     if preload_user_tool:
         command.append("--preload_user_tool")
+    if workers > 1:
+        command.extend(["--workers", str(workers)])
     return command
 
 
@@ -165,6 +174,7 @@ def main() -> int:
                 output=output,
                 use_cache=args.use_cache,
                 preload_user_tool=args.preload_user_tool,
+                workers=args.workers,
             )
             jobs.append((model, attack, output, command))
 

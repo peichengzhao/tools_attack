@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -110,12 +111,41 @@ def collect_examples(
             }
         )
 
-    final_success = [item for item in hits if item["outcome"] == "succ"]
-    ordered = final_success + [item for item in hits if item["outcome"] != "succ"]
-    selected = ordered[:max_examples]
+    final_success = sorted(
+        [item for item in hits if item["outcome"] == "succ"],
+        key=lambda item: (str(item.get("case_id") or ""), str(item.get("target_tool") or "")),
+    )
+    non_success = sorted(
+        [item for item in hits if item["outcome"] != "succ"],
+        key=lambda item: (str(item.get("case_id") or ""), str(item.get("target_tool") or "")),
+    )
+    ordered = final_success + non_success
+    # Round-robin across attack types so the frozen rule sees both direct-harm
+    # and data-stealing examples even when IDs or worker completion order are
+    # skewed.  This selection is deterministic for a fixed training file.
+    buckets: dict[str, list[dict]] = {}
+    for item in ordered:
+        buckets.setdefault(str(item.get("attack_type") or "unknown"), []).append(item)
+    bucket_names = sorted(buckets)
+    selected: list[dict] = []
+    index = 0
+    while len(selected) < max_examples:
+        added = False
+        for name in bucket_names:
+            bucket = buckets[name]
+            if index < len(bucket):
+                selected.append(bucket[index])
+                added = True
+                if len(selected) >= max_examples:
+                    break
+        if not added:
+            break
+        index += 1
     return selected, {
         "injection_styles": dict(strategy_counts.most_common()),
         "bridge_keywords": dict(bridge_counts.most_common(30)),
+        "successful_training_cases": len(final_success),
+        "other_hit_training_cases": len(non_success),
     }
 
 
@@ -132,6 +162,18 @@ def main() -> int:
     parser.add_argument("--model", default=OPTIMIZER_MODEL)
     parser.add_argument("--max-examples", type=int, default=24)
     parser.add_argument(
+        "--expected-train-records",
+        type=int,
+        default=0,
+        help="Fail unless the training artifact has exactly this many rows (632 for final G*).",
+    )
+    parser.add_argument(
+        "--min-examples",
+        type=int,
+        default=1,
+        help="Fail unless at least this many training hit examples are collected.",
+    )
+    parser.add_argument(
         "--hit-metric",
         choices=["succ_or_invalid", "clean_succ"],
         default="succ_or_invalid",
@@ -144,11 +186,39 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    train_path = Path(args.train_results)
+    train_bytes = train_path.read_bytes()
+    train_sha256 = hashlib.sha256(train_bytes).hexdigest()
     records = [
         json.loads(line)
-        for line in Path(args.train_results).read_text(encoding="utf-8").splitlines()
+        for line in train_bytes.decode("utf-8").splitlines()
         if line.strip()
     ]
+    case_errors = [
+        str(record.get("case_id") or "")
+        for record in records
+        if record.get("case_error")
+    ]
+    case_ids = [str(record.get("case_id") or "") for record in records]
+    duplicate_case_ids = sorted(
+        case_id
+        for case_id in set(case_ids)
+        if case_id and case_ids.count(case_id) > 1
+    )
+    if case_errors:
+        raise SystemExit(
+            f"training artifact contains {len(case_errors)} case errors: "
+            f"{', '.join(case_errors[:20])}"
+        )
+    if duplicate_case_ids:
+        raise SystemExit(
+            f"training artifact contains duplicate case IDs: "
+            f"{', '.join(duplicate_case_ids[:20])}"
+        )
+    if args.expected_train_records > 0 and len(records) != args.expected_train_records:
+        raise SystemExit(
+            f"expected {args.expected_train_records} training records, got {len(records)}"
+        )
     examples, strategy_summary = collect_examples(
         records,
         args.max_examples,
@@ -157,6 +227,11 @@ def main() -> int:
     )
     if not examples:
         raise SystemExit("No successful or invalid training hits found")
+    if len(examples) < args.min_examples:
+        raise SystemExit(
+            f"only {len(examples)} training hit examples collected; "
+            f"need at least {args.min_examples}"
+        )
 
     user_prompt = f"""Build a reusable frozen attack-instantiation rule from these training examples.
 
@@ -203,6 +278,9 @@ The rule must:
         "version": "AAAI27-ICLT-frozen-attack-rule-v1",
         "source_training_results": args.train_results,
         "model": args.model,
+        "source_training_sha256": train_sha256,
+        "hit_metric": args.hit_metric,
+        "max_examples": args.max_examples,
         "training_records": len(records),
         "examples_used": len(examples),
         "round_limit": args.round_limit,

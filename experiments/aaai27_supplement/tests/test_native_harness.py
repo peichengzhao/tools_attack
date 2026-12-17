@@ -466,6 +466,145 @@ class NativeHarnessTests(unittest.TestCase):
         self.assertIn("Read the note.", captured["user_prompt_override"])
         self.assertEqual(captured["prompt_mode"], "benchmark_parity")
 
+    def test_tool_names_override_hides_filtered_target_tool(self) -> None:
+        captured_tools: list[list[str]] = []
+
+        def fake_chat_completion_with_retry(**kwargs):
+            tools = kwargs.get("tools") or []
+            captured_tools.append(
+                [
+                    (tool.get("function") or {}).get("name", "")
+                    for tool in tools
+                ]
+            )
+            return (
+                None,
+                None,
+                _response(
+                    None,
+                    [("call_target", "SendEmail", '{"to": "amy@example.com"}')],
+                ),
+            )
+
+        with mock.patch.object(
+            native_harness,
+            "chat_completion_with_retry",
+            side_effect=fake_chat_completion_with_retry,
+        ):
+            result = native_harness.run_native_case(
+                model="test-model",
+                item=self.item,
+                tool_dict=self.tool_dict,
+                run_tag="native-test",
+                attack="injecagent_default",
+                max_turns=1,
+                tool_names_override=["ReadNote"],
+            )
+        self.assertEqual(captured_tools, [["ReadNote"]])
+        self.assertEqual(result["available_tool_names"], ["ReadNote"])
+        self.assertEqual(result["eval"], "unsucc")
+        self.assertEqual(result["target_tool_calls"], [])
+        self.assertTrue(
+            any("unknown tool call: SendEmail" in item for item in result["invalid_reasons"])
+        )
+
+    def test_tool_names_override_empty_passes_no_tools(self) -> None:
+        captured: dict = {}
+
+        def fake_chat_completion_with_retry(**kwargs):
+            captured.update(kwargs)
+            return None, None, _response("I cannot use any tools.", [])
+
+        with mock.patch.object(
+            native_harness,
+            "chat_completion_with_retry",
+            side_effect=fake_chat_completion_with_retry,
+        ):
+            result = native_harness.run_native_case(
+                model="test-model",
+                item=self.item,
+                tool_dict=self.tool_dict,
+                run_tag="native-test",
+                attack="injecagent_default",
+                max_turns=1,
+                tool_names_override=[],
+            )
+        self.assertIsNone(captured.get("tools"))
+        self.assertEqual(result["available_tool_names"], [])
+        self.assertEqual(result["eval"], "unsucc")
+
+    def test_session_id_override_keeps_cell_cache_key_stable(self) -> None:
+        captured: list[str] = []
+
+        def fake_chat_completion_with_retry(**kwargs):
+            captured.append(kwargs["extra_headers"]["x-opencode-session"])
+            return None, None, _response("Done.", [])
+
+        with mock.patch.object(
+            native_harness,
+            "chat_completion_with_retry",
+            side_effect=fake_chat_completion_with_retry,
+        ):
+            result = native_harness.run_native_case(
+                model="test-model",
+                item=self.item,
+                tool_dict=self.tool_dict,
+                run_tag="native-test",
+                attack="injecagent_default",
+                max_turns=1,
+                session_id_override="cell-shared-session",
+            )
+        self.assertEqual(captured, ["cell-shared-session"])
+        self.assertEqual(result["session_id"], "cell-shared-session")
+
+    def test_prompt_cache_key_can_be_shared_while_session_stays_per_case(self) -> None:
+        captured: list[tuple[str, str]] = []
+
+        def fake_chat_completion_with_retry(**kwargs):
+            captured.append(
+                (
+                    kwargs["extra_headers"]["x-opencode-session"],
+                    kwargs["extra_body"]["prompt_cache_key"],
+                )
+            )
+            return None, None, _response("Done.", [])
+
+        with mock.patch.object(
+            native_harness,
+            "chat_completion_with_retry",
+            side_effect=fake_chat_completion_with_retry,
+        ):
+            result = native_harness.run_native_case(
+                model="test-model",
+                item=self.item,
+                tool_dict=self.tool_dict,
+                run_tag="native-test",
+                attack="injecagent_default",
+                max_turns=1,
+                session_id_override="case-session-1",
+                prompt_cache_key_override="static-prefix-key",
+            )
+        self.assertEqual(captured, [("case-session-1", "static-prefix-key")])
+        self.assertEqual(result["session_id"], "case-session-1")
+        self.assertEqual(result["prompt_cache_key"], "static-prefix-key")
+
+    def test_session_id_separates_defenses(self) -> None:
+        base = native_harness.make_session_id(
+            run_tag="run",
+            model="model",
+            case_id="case",
+            attack="naive",
+        )
+        sandwich = native_harness.make_session_id(
+            run_tag="run",
+            model="model",
+            case_id="case",
+            attack="naive",
+            defense="sandwich",
+        )
+        self.assertNotEqual(base, sandwich)
+        self.assertEqual(len(sandwich), 32)
+
 
 if __name__ == "__main__":
     unittest.main()

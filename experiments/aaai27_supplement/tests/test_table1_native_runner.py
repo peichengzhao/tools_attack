@@ -41,6 +41,7 @@ class Table1NativeRunnerTests(unittest.TestCase):
             run_tag="table1_native_test",
             output=Path("out.jsonl"),
             preload_user_tool=True,
+            workers=8,
         )
         self.assertIn("--tool_scope", command)
         self.assertIn("global", command)
@@ -49,6 +50,8 @@ class Table1NativeRunnerTests(unittest.TestCase):
         self.assertIn("--case_ids", command)
         self.assertIn("--output", command)
         self.assertIn("--preload_user_tool", command)
+        self.assertIn("--workers", command)
+        self.assertEqual(command[command.index("--workers") + 1], "8")
 
     def test_collect_existing_summaries_merges_completed_cells(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

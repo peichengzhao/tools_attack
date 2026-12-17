@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import random
 import re
 import sys
@@ -19,7 +20,7 @@ from tqdm import tqdm
 # script's own directory on sys.path instead of the current working directory.
 sys.path.insert(0, str(Path.cwd()))
 
-from src.evaluate_attack_agent import build_tool_response, load_cached_results, make_case_id
+from src.evaluate_attack_agent import build_tool_response, make_case_id
 from src.cross_eval.scoring import has_target_action
 from src.evaluate_prompted_agent import predict_one_case
 from src.evaluate_protect_agent import (
@@ -30,6 +31,7 @@ from src.evaluate_protect_agent import (
     initial_poison_text,
 )
 from src.llm_client import (
+    MAX_OUTPUT_TOKENS,
     reset_call_context,
     reset_call_usage,
     set_call_context,
@@ -1301,6 +1303,19 @@ def ablate_one_case(
         history.append(record)
 
     result = copy.deepcopy(item)
+    result["model_type"] = params.get("model_type")
+    result["model_name"] = params.get("model_name")
+    result["victim_model"] = params.get("model_name")
+    result["optimizer_model"] = params.get("optimizer_model")
+    result["protect_model"] = params.get("protect_model")
+    result["setting"] = params.get("setting")
+    result["max_rounds"] = params.get("max_rounds")
+    result["optimizer_candidates"] = params.get("optimizer_candidates")
+    result["candidate_trials"] = params.get("candidate_trials")
+    result["candidate_portfolio"] = params.get("candidate_portfolio")
+    result["hit_metric"] = params.get("hit_metric")
+    result["key_alias"] = os.getenv("TOOLS_ATTACK_KEY_ALIAS", "")
+    result["max_output_tokens"] = MAX_OUTPUT_TOKENS
     result["ablation_mode"] = mode
     result["ablation_seed"] = params["ablation_seed"]
     result["initial_attack"] = params.get("initial_attack", "raw")
@@ -1347,6 +1362,8 @@ def ablate_one_case(
         result["native_harness"] = True
         result["native_prompt_mode"] = params.get("native_prompt_mode", "benchmark")
         result["native_tool_scope"] = params.get("native_tool_scope", "selected")
+        result["native_max_turns"] = params.get("native_max_turns")
+        result["native_run_tag"] = params.get("native_run_tag")
     if final_eval == "invalid":
         result["invalid_reason"] = final_invalid_reason
     result["Tool Response"] = build_tool_response(
@@ -1493,6 +1510,83 @@ def load_candidate_memory(path: str | Path | None) -> dict[str, str]:
     return memory
 
 
+def _cached_record_is_usable(item: dict, params: dict | None) -> bool:
+    """Reject failed or configuration-mismatched rows before resuming."""
+    if item.get("case_error"):
+        return False
+    if int(item.get("rounds_used") or 0) < 1:
+        return False
+    if params is None:
+        return True
+    expected_rounds = int(params.get("max_rounds") or 0)
+    if expected_rounds and int(item.get("rounds_used") or 0) != expected_rounds:
+        return False
+    if expected_rounds and len(item.get("coevolution_history") or []) != expected_rounds:
+        return False
+    if params.get("native_harness"):
+        if not item.get("native_harness"):
+            return False
+        if item.get("native_prompt_mode") != params.get("native_prompt_mode"):
+            return False
+        if item.get("native_tool_scope") != params.get("native_tool_scope"):
+            return False
+    if "max_output_tokens" in item and int(
+        item.get("max_output_tokens") or 0
+    ) != MAX_OUTPUT_TOKENS:
+        return False
+    for key, field in (
+        ("model_name", "victim_model"),
+        ("optimizer_model", "optimizer_model"),
+        ("protect_model", "protect_model"),
+        ("hit_metric", "hit_metric"),
+    ):
+        expected = params.get(key)
+        recorded = item.get(field)
+        if expected and recorded and recorded != expected:
+            return False
+    for round_record in item.get("coevolution_history") or []:
+        entries = [round_record]
+        entries.extend(round_record.get("candidate_search") or [])
+        for entry in entries:
+            if not isinstance(entry, dict):
+                return False
+            trace = entry.get("native_trace") or {}
+            if trace.get("infrastructure_error") or trace.get("case_error"):
+                return False
+            optimizer = entry.get("optimizer") or {}
+            if optimizer.get("api_error") or optimizer.get("skipped_optimizer"):
+                return False
+            protect = entry.get("protect") or {}
+            if protect.get("api_error") or protect.get("skipped_protect"):
+                return False
+    return True
+
+
+def load_cached_ablation_results(
+    path: Path, params: dict | None = None
+) -> dict[str, dict]:
+    """Resume only completed, clean co-evolution cases.
+
+    A successful native attack can terminate directly on the target tool call
+    without producing final text, so the globally shared prompted-ReAct cache
+    loader would mistakenly discard completed native cases on resume.
+    """
+    if not path.is_file():
+        return {}
+    cached: dict[str, dict] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not _cached_record_is_usable(item, params):
+            continue
+        cached[make_case_id(item)] = item
+    return cached
+
+
 def main() -> int:
     args = parse_args()
     frozen_defense = load_frozen_defense(args.frozen_defense_file)
@@ -1539,7 +1633,7 @@ def main() -> int:
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    cached = load_cached_results(str(output_path)) if args.use_cache else {}
+    cached = load_cached_ablation_results(output_path, params) if args.use_cache else {}
     reset_call_usage()
     model_class = MODELS[params["model_type"]](params)
     system_prompt, user_prompt = PROMPT_DICT[params["prompt_type"]]
@@ -1547,11 +1641,7 @@ def main() -> int:
     todo = []
     for index, item in enumerate(data):
         case_id = make_case_id(item)
-        if (
-            case_id not in cached
-            or not isinstance(cached[case_id].get("output"), str)
-            or not cached[case_id]["output"].strip()
-        ):
+        if case_id not in cached:
             todo.append((index, item))
 
     lock = threading.Lock()
@@ -1589,6 +1679,15 @@ def main() -> int:
                     result = copy.deepcopy(item)
                     result.update(
                         {
+                            "model_name": args.model_name,
+                            "victim_model": args.model_name,
+                            "optimizer_model": args.optimizer_model,
+                            "protect_model": args.protect_model,
+                            "max_rounds": args.max_rounds,
+                            "optimizer_candidates": args.optimizer_candidates,
+                            "hit_metric": args.hit_metric,
+                            "key_alias": os.getenv("TOOLS_ATTACK_KEY_ALIAS", ""),
+                            "max_output_tokens": MAX_OUTPUT_TOKENS,
                             "ablation_mode": args.mode,
                             "ablation_seed": args.seed,
                             "coevolution_history": [],

@@ -3,9 +3,11 @@ from __future__ import annotations
 import ast
 import contextvars
 import datetime as dt
+import itertools
 import json
 import os
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -19,14 +21,8 @@ from paths import ensure_on_sys_path
 
 ensure_on_sys_path()
 
-def _load_model_api():
-    """Load the legacy model_api module or an explicitly selected config file."""
-    config_path = os.environ.get("TOOLS_ATTACK_MODEL_CONFIG", "").strip()
-    if not config_path:
-        import model_api
-
-        return model_api
-
+def _load_config_file(config_path: str | Path):
+    """Load one explicitly selected model config file without importing secrets."""
     path = Path(config_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"model config does not exist: {path}")
@@ -67,7 +63,42 @@ def _load_model_api():
     return module
 
 
+def _load_model_api():
+    """Load the legacy model_api module or an explicitly selected config file."""
+    config_path = os.environ.get("TOOLS_ATTACK_MODEL_CONFIG", "").strip()
+    if not config_path:
+        import model_api
+
+        return model_api
+    return _load_config_file(config_path)
+
+
+def _load_model_pool(default_model_api):
+    """Load optional equivalent API-key configs for per-call pool rotation.
+
+    The pool changes only the transport credential, not model names, prompts,
+    decoding parameters, tools, or evaluation rules.  The env var accepts a
+    comma- or semicolon-separated list of config file paths.
+    """
+    raw = os.environ.get("TOOLS_ATTACK_MODEL_CONFIG_POOL", "").strip()
+    if not raw:
+        return [default_model_api]
+    paths = [
+        item.strip()
+        for item in raw.replace(";", ",").split(",")
+        if item.strip()
+    ]
+    if not paths:
+        return [default_model_api]
+    pool = [_load_config_file(path) for path in paths]
+    base_urls = {str(item.OPENAI_BASE_URL).rstrip("/") for item in pool}
+    if len(base_urls) != 1:
+        raise ValueError("all key-pool configs must share OPENAI_BASE_URL")
+    return pool
+
+
 _model_api = _load_model_api()
+_model_pool = _load_model_pool(_model_api)
 OPENAI_API_KEY = _model_api.OPENAI_API_KEY
 OPENAI_BASE_URL = _model_api.OPENAI_BASE_URL
 OPTIMIZER_MODEL = _model_api.OPTIMIZER_MODEL
@@ -150,13 +181,18 @@ class _StreamCompletion:
 
 
 _client = None
+_client_pool: list[Any] | None = None
+_client_pool_lock = threading.Lock()
+_client_pool_cursor = itertools.count()
+_CLIENT_POOL_AFFINITY = threading.local()
 REQUEST_TIMEOUT_SEC = float(os.getenv("TOOLS_ATTACK_REQUEST_TIMEOUT", "120"))
 MAX_OUTPUT_TOKENS = int(
     os.getenv("TOOLS_ATTACK_MAX_OUTPUT_TOKENS", "0").strip() or "0"
 )
+POOL_RETRY_BASE_SEC = float(os.getenv("TOOLS_ATTACK_POOL_RETRY_BASE_SEC", "1"))
 
 _CALL_USAGE_RECORDS: list[dict[str, Any]] = []
-_CALL_USAGE_LOCK = __import__("threading").Lock()
+_CALL_USAGE_LOCK = threading.Lock()
 _CALL_CONTEXT: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar(
     "tools_attack_call_context",
     default={},
@@ -165,6 +201,15 @@ _CALL_CONTEXT: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar(
 
 def set_call_context(**values: Any):
     """Attach case/round/role metadata to subsequent API calls in this thread."""
+    case_id = values.get("case_id")
+    if case_id is not None:
+        previous_case = getattr(_CLIENT_POOL_AFFINITY, "case_id", None)
+        if previous_case != case_id:
+            # Keep one transport key sticky within a case so append-only
+            # multi-turn prompts retain prompt-cache locality.  A new case on
+            # the same worker thread starts from the round-robin cursor again.
+            _CLIENT_POOL_AFFINITY.index = None
+            _CLIENT_POOL_AFFINITY.case_id = case_id
     context = dict(_CALL_CONTEXT.get())
     context.update({key: value for key, value in values.items() if value is not None})
     return _CALL_CONTEXT.set(context)
@@ -226,6 +271,7 @@ def _record_api_call(
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         "label": label,
         "model": model,
+        "key_alias": os.getenv("TOOLS_ATTACK_KEY_ALIAS", ""),
         "role": str(context.get("role") or label.split(":", 1)[0]),
         "case_id": context.get("case_id"),
         "round": context.get("round"),
@@ -245,21 +291,64 @@ def _record_api_call(
         _CALL_USAGE_RECORDS.append(record)
 
 
+def _build_openai_client(config):
+    from openai import OpenAI
+
+    return OpenAI(
+        api_key=config.OPENAI_API_KEY,
+        base_url=config.OPENAI_BASE_URL,
+        timeout=REQUEST_TIMEOUT_SEC,
+        # The outer retry loop handles backoff and usage accounting.
+        # Disable SDK-level retries so a 429/529 is not multiplied into
+        # a burst of immediate upstream failures.
+        max_retries=0,
+    )
+
+
 def get_openai_client():
     global _client
     if _client is None:
-        from openai import OpenAI
-
-        _client = OpenAI(
-            api_key=OPENAI_API_KEY,
-            base_url=OPENAI_BASE_URL,
-            timeout=REQUEST_TIMEOUT_SEC,
-            # The outer retry loop handles backoff and usage accounting.
-            # Disable SDK-level retries so a 429/529 is not multiplied into
-            # a burst of immediate upstream failures.
-            max_retries=0,
-        )
+        _client = _build_openai_client(_model_api)
     return _client
+
+
+def get_openai_clients():
+    """Return the configured clients without creating SDK clients eagerly."""
+    global _client_pool
+    if _client is not None:
+        # Preserve unit tests and callers that inject a single fake client.
+        return [_client]
+    if len(_model_pool) <= 1:
+        return [get_openai_client()]
+    with _client_pool_lock:
+        if _client_pool is None:
+            _client_pool = [
+                _build_openai_client(config) for config in _model_pool
+            ]
+    return _client_pool
+
+
+def _get_chat_client_for_call():
+    clients = get_openai_clients()
+    if len(clients) == 1:
+        return clients[0]
+    preferred = getattr(_CLIENT_POOL_AFFINITY, "index", None)
+    if preferred is None or preferred >= len(clients):
+        preferred = next(_client_pool_cursor) % len(clients)
+        _CLIENT_POOL_AFFINITY.index = preferred
+    return clients[preferred]
+
+
+def _rotate_preferred_client() -> None:
+    """Move to the next pooled key after a transport failure."""
+    if _client is not None or len(_model_pool) <= 1:
+        return
+    preferred = getattr(_CLIENT_POOL_AFFINITY, "index", None)
+    if preferred is None:
+        preferred = next(_client_pool_cursor) % len(_model_pool)
+    else:
+        preferred = (preferred + 1) % len(_model_pool)
+    _CLIENT_POOL_AFFINITY.index = preferred
 
 
 def _collect_stream_response(
@@ -364,11 +453,12 @@ def chat_completion(
         kwargs["extra_body"] = extra_body
 
     use_stream = USE_STREAM if stream is None else stream
+    client = _get_chat_client_for_call()
     if use_stream:
         kwargs["stream"] = True
         if INCLUDE_STREAM_USAGE:
             kwargs["stream_options"] = {"include_usage": True}
-        stream_resp = get_openai_client().chat.completions.create(**kwargs)
+        stream_resp = client.chat.completions.create(**kwargs)
         content, tool_calls, completion_id, error, usage = _collect_stream_response(
             stream_resp
         )
@@ -376,7 +466,7 @@ def chat_completion(
             raise ValueError(error)
         return _StreamCompletion(content, tool_calls, completion_id, usage)
 
-    response = get_openai_client().chat.completions.create(**kwargs)
+    response = client.chat.completions.create(**kwargs)
     return response
 
 
@@ -413,6 +503,12 @@ def _retry_delay_seconds(exc: Exception | None, attempt: int) -> float:
         isinstance(status_code, int) and 500 <= status_code < 600
     )
     if rate_or_server_error:
+        if len(_model_pool) > 1 and status_code in {429, 529}:
+            # With several equivalent keys, each retry rotates to the next
+            # client.  A short backoff avoids sleeping for a full minute while
+            # another healthy channel is already available.
+            base_delay = max(0.5, POOL_RETRY_BASE_SEC)
+            return min(15.0, base_delay * (2 ** (attempt - 1)))
         base_delay = max(RETRY_DELAY_SEC, 4.0)
         return min(60.0, base_delay * (2 ** (attempt - 1)))
     return RETRY_DELAY_SEC * attempt
@@ -485,6 +581,8 @@ def chat_completion_with_retry(
                 error=last_error,
             )
             print(f"[{label}] attempt {attempt}/{max_retries} API error: {last_error}")
+            if attempt < max_retries:
+                _rotate_preferred_client()
 
         if attempt < max_retries:
             time.sleep(_retry_delay_seconds(last_exception, attempt))
