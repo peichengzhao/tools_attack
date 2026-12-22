@@ -40,7 +40,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--benchmark", choices=EXP7_BENCHMARKS)
     # Table 3(a) selects additional models without changing the original matrix.
     paper_models = ("deepseek-v4.1-flash-1017", "qwen3.5-27b", "glm-5.3-flash")
-    parser.add_argument("--model", choices=EXP7_MODELS + paper_models)
+    # Allow the gateway's newer Qwen in explicit clean runs only.
+    parser.add_argument("--model", choices=EXP7_MODELS + paper_models + ("qwen3.8-27b",))
     parser.add_argument("--harness", choices=HARNESS_MODES)
     parser.add_argument("--matrix", action="store_true", help="Run full 5×3×2 grid")
     parser.add_argument("--aggregate", action="store_true", help="Build summary table only")

@@ -15,6 +15,7 @@ class CleanUsage:
         self.measured = 0
         self.tokens = 0
         self.hits = 0
+        self.hit_responses = 0
 
     def record(self, usage):
         self.responses += 1
@@ -28,6 +29,7 @@ class CleanUsage:
         if type(total) is not int or type(hit) is not int or not 0 <= hit <= total or not total:
             return
         self.measured += 1
+        self.hit_responses += int(hit > 0)
         self.tokens += total
         self.hits += hit
 
@@ -35,6 +37,9 @@ class CleanUsage:
         return {
             "responses": self.responses,
             "measured_responses": self.measured,
+            "unmeasured_responses": self.responses - self.measured,
+            "hit_responses": self.hit_responses,
+            "zero_hit_responses": self.measured - self.hit_responses,
             "measured_input_tokens": self.tokens,
             "cached_input_tokens": self.hits if self.measured else None,
             "hit_pct": round(100 * self.hits / self.tokens, 2) if self.tokens else None,

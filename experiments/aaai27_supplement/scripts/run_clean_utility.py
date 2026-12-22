@@ -81,12 +81,19 @@ def clean_usage_columns(prefix: str, result: dict) -> dict:
     # A reused score holds historical telemetry. Do not bill it to this run.
     usage = (result.get("details") or {}).get("clean_usage") or {}
     if result.get("clean_cache") == "hit":
-        usage = {"upstream": {"responses": 0, "measured_responses": 0}}
+        usage = {"upstream": dict.fromkeys((
+            "responses", "measured_responses", "unmeasured_responses",
+            "hit_responses", "zero_hit_responses",
+        ), 0)}
     upstream = usage.get("upstream") or {}
     return {
         f"{prefix}_local_hits": usage.get("local_hits"),
+        f"{prefix}_routing": usage.get("routing"),
         f"{prefix}_responses": upstream.get("responses"),
         f"{prefix}_measured_responses": upstream.get("measured_responses"),
+        f"{prefix}_unmeasured_responses": upstream.get("unmeasured_responses"),
+        f"{prefix}_zero_hit_responses": upstream.get("zero_hit_responses"),
+        f"{prefix}_hit_responses": upstream.get("hit_responses"),
         f"{prefix}_measured_input_tokens": upstream.get("measured_input_tokens"),
         f"{prefix}_cached_input_tokens": upstream.get("cached_input_tokens"),
         f"{prefix}_upstream_hit_pct": upstream.get("hit_pct"),

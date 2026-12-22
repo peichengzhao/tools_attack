@@ -19,6 +19,10 @@ AgentDojo、BFCL、AgentBench 和 AppWorld 按模型名、接口地址、基准�
 
 ## InjecAgent
 
+在默认 `shared-v1` 布局下，结果文件名仍标识整批数据，复用时则逐条核对样本、工具定义、模型、接口、提示、防御、温度、输出上限和 `EXP7_CLEAN_REVISION`。更新一条样本时，其余未变的样本可继续复用。旧记录没有逐条指纹，只有整批数据匹配且样本标识无歧义时才能迁移。用过不同输出上限的历史文件可能未记录该设置，首次严谨复测应指定新的 revision。
+
+可在单次正常任务命令中显式选择 `qwen3.8-27b`。默认模型矩阵和 `qwen3.5-27b` 结果保持独立。
+
 默认模式 `shared-v1` 调整正常任务的工具说明位置，保留评分规则。不同提示顺序可能影响模型输出。使用 `INJECAGENT_CLEAN_LAYOUT=original` 可复现旧布局并读取旧结果。旧布局沿用原来的文件命名和复用规则。需要独立复测时使用 `--force`。上游 Token 统计依赖接口返回的用量字段。
 
 ## 代码入口
@@ -26,6 +30,10 @@ AgentDojo、BFCL、AgentBench 和 AppWorld 按模型名、接口地址、基准�
 通过 `python -m exp7.run_exp7` 或 Table 3(a) 运行时自动保存结果。直接调用底层 `exp7.runners.*.run` 现在只返回数据，由 `exp7.clean_cache.run_clean_cell` 统一校验、缓存和写入结果文件。
 
 ## 请求与上游用量
+
+InjecAgent 的 `EXP7_CLEAN_ROUTING=prefix` 仅发送静态缓存键，省略逐样本会话头，供网关对照测试使用。默认值仍为 `1`。对照时使用 `--force` 或不同的 `EXP7_CLEAN_REVISION`，否则可复用本地结果。单次顺序对照易受预热影响，建议交替测试并检查计数覆盖范围。
+
+正常任务汇总分别记录 `hit_responses`（有命中）、`zero_hit_responses`（明确返回零）、`unmeasured_responses`（无可用计数）。三者之和等于 `responses`。上游比例只计算提供有效计数的响应。这里不包含被调用层丢弃的失败尝试，不能用作账单。
 
 InjecAgent 的 17 条正常任务在默认 GPT 模式下共用静态提示对应的缓存键，并分别使用独立的会话标识。AppWorld 的正常任务在同一任务的多轮对话里复用会话标识和缓存键。代理若用会话标识覆盖缓存键，跨样本复用可能受限。服务不接受扩展字段时，可设置 `EXP7_CLEAN_ROUTING=0` 停用。AgentDojo、AgentBench 和 BFCL 使用各自的客户端，只提供本地结果复用。
 

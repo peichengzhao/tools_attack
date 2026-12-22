@@ -99,13 +99,13 @@ class CleanScoreCacheTests(unittest.TestCase):
         self.assertEqual(self.cell("bfcl", model="other")["status"], "error")
 
     def test_cli_table3a_models(self):
-        for model in ("deepseek-v4.1-flash-1017", "qwen3.5-27b", "glm-5.3-flash"):
+        for model in ("deepseek-v4.1-flash-1017", "qwen3.5-27b", "glm-5.3-flash", "qwen3.8-27b"):
             argv = ["exp7", "--benchmark", "appworld", "--model", model, "--harness", "baseline"]
             with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()) as stdout:
                 run_exp7.main()
                 run_exp7.main()
             self.assertIn('"clean_cache": "hit"', stdout.getvalue())
-        self.assertEqual(self.runners["appworld"].call_count, 3)
+        self.assertEqual(self.runners["appworld"].call_count, 4)
 
     def test_repeat_full_matrix(self):
         with patch.object(sys, "argv", ["exp7", "--matrix"]), redirect_stdout(io.StringIO()):

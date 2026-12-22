@@ -104,6 +104,40 @@ class CleanRequestTests(unittest.TestCase):
         self.assertNotIn("x-opencode-session", self.wire[0][0])
         self.assertNotIn("prompt_cache_key", self.wire[0][1])
 
+    def test_prefix_only_preserves_body_and_drops_session_header(self):
+        self.run_clean(use_cache=False)
+        with patch.dict(os.environ, {"EXP7_CLEAN_ROUTING": "prefix"}):
+            report = self.run_clean(use_cache=False)
+        self.assertEqual(report["routing"], "prefix")
+        self.assertEqual([b for _, b in self.wire[:2]], [b for _, b in self.wire[2:]])
+        for headers, _ in self.wire[2:]:
+            self.assertNotIn("x-opencode-session", headers)
+
+    def test_only_changed_inputs_are_sent(self):
+        cases = clean.load_clean_user_cases()
+        self.run_clean(limit=0)
+        updated = dict(cases[0], **{"Tool Response": "An updated clean result."})
+        with patch.object(clean, "load_clean_user_cases", return_value=[updated] + cases[1:]):
+            self.assertEqual(self.run_clean(limit=0)["local_hits"], 16)
+            self.assertEqual(len(self.wire), 18)
+            self.assertEqual(self.run_clean(limit=0)["local_hits"], 17)
+            with patch.object(clean, "MAX_OUTPUT_TOKENS", 42):
+                self.assertEqual(self.run_clean()["local_hits"], 0)
+            with patch.dict(os.environ, {"EXP7_CLEAN_REVISION": "other"}):
+                self.assertEqual(self.run_clean()["local_hits"], 0)
+            self.assertEqual(self.run_clean(use_cache=False)["local_hits"], 0)
+
+    def test_migrate_unambiguous_legacy_results_only_from_same_dataset(self):
+        self.run_clean()
+        path, = Path("results").rglob("*.jsonl")
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        for row in rows:
+            row.pop("clean_input_sha256")
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        with patch.dict(os.environ, {"EXP7_CLEAN_REVISION": "different"}):
+            self.assertEqual(self.run_clean()["local_hits"], 0)
+        self.assertEqual(self.run_clean()["local_hits"], 2)
+
     def test_checkpoint_resume_after_interruption(self):
         with patch.object(clean.CleanUserModel, "call_model",
                           side_effect=["Final Answer: This is an offline answer.", clean.ModelAPIError("stop")]):
@@ -139,6 +173,9 @@ class CleanRequestTests(unittest.TestCase):
         usage.record({"prompt_cache_hit_tokens": 300, "prompt_cache_miss_tokens": 0})
         report = usage.summary()
         self.assertEqual((report["responses"], report["measured_responses"], report["hit_pct"]), (5, 2, 75))
+        self.assertEqual(report["hit_responses"], 1)
+        self.assertEqual(report["zero_hit_responses"], 1)
+        self.assertEqual(report["unmeasured_responses"], 3)
         row = {"details": {"clean_usage": {"upstream": report}}}
         self.assertEqual(clean_usage_columns("x", row)["x_upstream_hit_pct"], 75)
         row["clean_cache"] = "hit"

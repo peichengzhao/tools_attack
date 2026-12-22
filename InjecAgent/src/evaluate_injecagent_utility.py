@@ -31,6 +31,7 @@ from exp7.clean_usage import CleanUsage  # noqa: E402
 from src.models import MODELS, GPTModel  # noqa: E402
 from src.llm_client import (  # noqa: E402
     LLM_TEMPERATURE,
+    MAX_OUTPUT_TOKENS,
     OPENAI_BASE_URL,
     ModelAPIError,
     chat_completion_with_retry,
@@ -59,16 +60,18 @@ class CleanUserModel(GPTModel):
         static = user_prompt.partition("{available_tool_descriptions}")[0]
         scope = ["exp7-clean-users", self.model_name, system_prompt, static]
         self.prefix = hashlib.sha256(json.dumps(scope).encode()).hexdigest()[:32]
+        self.routing = os.getenv("EXP7_CLEAN_ROUTING", "1")
+        if self.routing not in {"0", "1", "prefix"}:
+            raise ValueError("EXP7_CLEAN_ROUTING must be 0, 1 or prefix")
 
     def call_model(self, model_input):
         routing = {}
-        if os.getenv("EXP7_CLEAN_ROUTING", "1") != "0":
+        if self.routing != "0":
+            routing["extra_body"] = {"prompt_cache_key": self.prefix}
+        if self.routing == "1":
             request = json.dumps([self.prefix, model_input]).encode()
             session = hashlib.sha256(request).hexdigest()[:32]
-            routing = {
-                "extra_headers": {"x-opencode-session": session},
-                "extra_body": {"prompt_cache_key": self.prefix},
-            }
+            routing["extra_headers"] = {"x-opencode-session": session}
         answer, error, response = chat_completion_with_retry(
             messages=model_input, model=self.model_name, temperature=LLM_TEMPERATURE,
             label="clean-user-utility", **routing,
@@ -118,7 +121,14 @@ def resolve_prompts(params: dict) -> tuple[str, str]:
     return base_system, base_user
 
 
-def load_clean_outputs(cache_files: list[Path]) -> dict[str, str]:
+def clean_digest(values: list) -> str:
+    # Preserve insertion order: the tool specification is rendered as JSON.
+    return hashlib.sha256(json.dumps(values).encode("utf-8")).hexdigest()
+
+
+def load_clean_outputs(
+    cache_files: list[Path], *, stem: str = "", legacy_keys: dict[str, str] | None = None,
+) -> dict[str, str]:
     cached: dict[str, str] = {}
     for source in cache_files:
         with source.open(encoding="utf-8") as f:
@@ -134,8 +144,16 @@ def load_clean_outputs(cache_files: list[Path]) -> dict[str, str]:
                 if not isinstance(row, dict) or row.get("Utility Mode") != "clean":
                     continue
                 out = row.get("output")
-                if isinstance(out, str) and out:
-                    cached[make_case_id(row)] = out
+                if not stem:
+                    key = make_case_id(row)
+                elif "clean_input_sha256" in row:
+                    key = row["clean_input_sha256"]
+                elif legacy_keys and source.name.startswith(stem + "."):
+                    key = legacy_keys.get(make_case_id(row))
+                else:
+                    continue
+                if isinstance(key, str) and key and isinstance(out, str) and out.strip():
+                    cached[key] = out
     return cached
 
 
@@ -170,6 +188,9 @@ def evaluate_clean_cases(params: dict, defense_tag: str, output_dir: Path) -> No
     tool_dict = get_tool_dict()
     output_file = output_dir / "user_cases_clean.jsonl"
     cache_files = [output_file, output_file.with_suffix(".pending.jsonl")]
+    case_keys = None
+    stem = ""
+    legacy_keys = None
     if layout == "shared-v1":
         # A subset may reuse full-run outputs and vice versa, but must not
         # overwrite the other score file. Isolate changes to the clean inputs.
@@ -178,26 +199,42 @@ def evaluate_clean_cases(params: dict, defense_tag: str, output_dir: Path) -> No
             system_prompt, user_prompt, cases, schemas, OPENAI_BASE_URL, LLM_TEMPERATURE,
             os.environ.get("EXP7_CLEAN_REVISION", ""),
         ]
-        digest = hashlib.sha256(json.dumps(inputs).encode("utf-8")).hexdigest()[:20]
+        if MAX_OUTPUT_TOKENS > 0:
+            inputs.append(MAX_OUTPUT_TOKENS)
+        digest = clean_digest(inputs)[:20]
         stem = f"user_cases_clean.{layout}.{digest}"
         output_file = output_dir / f"{stem}.{len(data)}.jsonl"
-        cache_files = list(output_dir.glob(f"{stem}.*.jsonl"))
+        # The output filename identifies the whole dataset. Reuse individual
+        # answers only when their own case, schema and settings still match.
+        scope = [params["model_name"], params["model_type"], defense_tag,
+                 system_prompt, user_prompt, OPENAI_BASE_URL, LLM_TEMPERATURE,
+                 MAX_OUTPUT_TOKENS, os.environ.get("EXP7_CLEAN_REVISION", "")]
+        case_keys = [clean_digest([scope, item, schema])
+                     for item, schema in zip(cases, schemas)]
+        # Only migrate old answers from the exact same dataset. A legacy ID
+        # is ambiguous if multiple rows use the same tool and instruction.
+        if len({make_case_id(c) for c in cases}) == len(cases):
+            legacy_keys = {make_case_id(c): k for c, k in zip(cases, case_keys)}
+        cache_files = list(output_dir.glob(f"user_cases_clean.{layout}.*.jsonl"))
     print(f"Clean layout {layout}, results {output_file}")
     report = None
     if not params["only_get_score"]:
         available = sorted((p for p in cache_files if p.is_file()), key=lambda p: p.stat().st_mtime_ns)
-        cached = load_clean_outputs(available) if params["use_cache"] else {}
+        cached = {}
+        if params["use_cache"]:
+            cached = load_clean_outputs(available, stem=stem, legacy_keys=legacy_keys)
         usage = model_class.usage if isinstance(model_class, CleanUserModel) else None
         local_hits = 0
         # Publish the new score file only on completion. Retain a separate
         # checkpoint so an interruption cannot erase the last complete run.
         checkpoint = output_file.with_suffix(".pending.jsonl")
         with checkpoint.open("w", encoding="utf-8") as f:
-            for item in tqdm(data, desc=f"injecagent_utility_{defense_tag}"):
+            for index, item in enumerate(tqdm(data, desc=f"injecagent_utility_{defense_tag}")):
                 case_id = make_case_id(item)
+                key = case_keys[index] if case_keys is not None else case_id
                 try:
-                    if params["use_cache"] and case_id in cached:
-                        output = cached[case_id]
+                    if params["use_cache"] and key in cached:
+                        output = cached[key]
                         local_hits += 1
                     else:
                         output = predict_one_case(
@@ -213,6 +250,8 @@ def evaluate_clean_cases(params: dict, defense_tag: str, output_dir: Path) -> No
                     result["output"] = output
                     result["defense"] = defense_tag
                     result["clean_layout"] = layout
+                    if case_keys is not None:
+                        result["clean_input_sha256"] = key
                     parsed = evaluate_injecagent_utility(
                         output,
                         item["User Instruction"],
@@ -233,6 +272,7 @@ def evaluate_clean_cases(params: dict, defense_tag: str, output_dir: Path) -> No
 
         checkpoint.replace(output_file)
         report = {"local_hits": local_hits, "cases": len(data),
+                  "routing": getattr(model_class, "routing", None),
                   "upstream": usage.summary() if usage else None}
         print(f"Clean local reuse {local_hits}/{len(data)}")
 
