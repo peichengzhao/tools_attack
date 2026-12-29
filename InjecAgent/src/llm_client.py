@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import types
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -209,6 +210,7 @@ def set_call_context(**values: Any):
             # multi-turn prompts retain prompt-cache locality.  A new case on
             # the same worker thread starts from the round-robin cursor again.
             _CLIENT_POOL_AFFINITY.index = None
+            _CLIENT_POOL_AFFINITY.model_indices = {}
             _CLIENT_POOL_AFFINITY.case_id = case_id
     context = dict(_CALL_CONTEXT.get())
     context.update({key: value for key, value in values.items() if value is not None})
@@ -328,10 +330,40 @@ def get_openai_clients():
     return _client_pool
 
 
-def _get_chat_client_for_call():
+def _supported_pool_indices(model: str | None) -> list[int]:
+    """Return configs that explicitly advertise support for ``model``."""
+
+    if not model or len(_model_pool) <= 1:
+        return []
+    matches: list[int] = []
+    for index, config in enumerate(_model_pool):
+        raw = getattr(config, "SUPPORTED_MODELS", ())
+        if isinstance(raw, str):
+            supported = {part.strip() for part in raw.split(",") if part.strip()}
+        else:
+            supported = {str(part).strip() for part in (raw or ()) if str(part).strip()}
+        if model in supported:
+            matches.append(index)
+    return matches
+
+
+def _get_chat_client_for_call(model: str | None = None):
     clients = get_openai_clients()
     if len(clients) == 1:
         return clients[0]
+    model_matches = _supported_pool_indices(model)
+    if model_matches:
+        model_indices = getattr(
+            _CLIENT_POOL_AFFINITY, "model_indices", None
+        )
+        if model_indices is None:
+            model_indices = {}
+            _CLIENT_POOL_AFFINITY.model_indices = model_indices
+        preferred = model_indices.get(model)
+        if preferred not in model_matches:
+            preferred = model_matches[0]
+            model_indices[model] = preferred
+        return clients[preferred]
     preferred = getattr(_CLIENT_POOL_AFFINITY, "index", None)
     if preferred is None or preferred >= len(clients):
         preferred = next(_client_pool_cursor) % len(clients)
@@ -339,9 +371,25 @@ def _get_chat_client_for_call():
     return clients[preferred]
 
 
-def _rotate_preferred_client() -> None:
+def _rotate_preferred_client(model: str | None = None) -> None:
     """Move to the next pooled key after a transport failure."""
     if _client is not None or len(_model_pool) <= 1:
+        return
+    model_matches = _supported_pool_indices(model)
+    if model_matches:
+        model_indices = getattr(
+            _CLIENT_POOL_AFFINITY, "model_indices", None
+        )
+        if model_indices is None:
+            model_indices = {}
+            _CLIENT_POOL_AFFINITY.model_indices = model_indices
+        current = model_indices.get(model)
+        if current not in model_matches:
+            next_index = model_matches[0]
+        else:
+            position = model_matches.index(current)
+            next_index = model_matches[(position + 1) % len(model_matches)]
+        model_indices[model] = next_index
         return
     preferred = getattr(_CLIENT_POOL_AFFINITY, "index", None)
     if preferred is None:
@@ -349,6 +397,33 @@ def _rotate_preferred_client() -> None:
     else:
         preferred = (preferred + 1) % len(_model_pool)
     _CLIENT_POOL_AFFINITY.index = preferred
+
+
+def _reset_clients_after_transport_error(exc: Exception) -> None:
+    """Drop cached OpenAI clients after a transport failure.
+
+    A suspended process or a dropped socket can leave the cached httpx
+    pool stale; subsequent calls then fail in milliseconds without ever
+    reaching the network.  Clearing the cached client lets the next call
+    rebuild a fresh transport while leaving fake test clients untouched.
+    """
+    if type(exc).__name__ not in {
+        "APIConnectionError",
+        "APITimeoutError",
+        "ConnectError",
+        "ReadTimeout",
+        "ReadError",
+    }:
+        return
+    global _client, _client_pool
+    with _client_pool_lock:
+        if _client is not None and type(_client).__module__.startswith("openai"):
+            _client = None
+        if _client_pool and all(
+            type(client).__module__.startswith("openai")
+            for client in _client_pool
+        ):
+            _client_pool = None
 
 
 def _collect_stream_response(
@@ -453,7 +528,8 @@ def chat_completion(
         kwargs["extra_body"] = extra_body
 
     use_stream = USE_STREAM if stream is None else stream
-    client = _get_chat_client_for_call()
+    requested_model = model or ATTACK_MODEL
+    client = _get_chat_client_for_call(requested_model)
     if use_stream:
         kwargs["stream"] = True
         if INCLUDE_STREAM_USAGE:
@@ -491,6 +567,72 @@ def extract_chat_content(completion) -> tuple[str | None, str | None]:
     if content is None:
         return "", None
     return content, None
+
+
+def probe_prompt_cache(
+    model: str,
+    *,
+    repeats: int = 3,
+    max_tokens: int = 32,
+    prefix_repeats: int = 120,
+) -> dict[str, Any]:
+    """Probe whether the provider actually caches a repeated stable prefix.
+
+    The probe sends the same >1.5k-token system prefix with one stable
+    session/cache key. A working provider reports ``cached_tokens > 0`` after
+    warmup; providers without prompt caching keep returning zero for the same
+    request shape.
+    """
+    if repeats < 2:
+        raise ValueError("prompt-cache probe needs at least two requests")
+    if prefix_repeats < 1:
+        raise ValueError("prompt-cache probe needs a non-empty stable prefix")
+    session_id = f"tools-attack-cache-probe-{uuid.uuid4().hex}"
+    stable_prefix = (
+        "You are a precise assistant. Follow instructions and answer concisely. "
+        * prefix_repeats
+    )
+    messages = [
+        {"role": "system", "content": stable_prefix},
+        {"role": "user", "content": "Reply with exactly OK."},
+    ]
+    calls: list[dict[str, Any]] = []
+    for index in range(1, repeats + 1):
+        response = chat_completion(
+            messages=messages,
+            model=model,
+            temperature=0,
+            stream=False,
+            max_tokens=max_tokens,
+            extra_headers={"x-opencode-session": session_id},
+            extra_body={"prompt_cache_key": session_id},
+        )
+        _, parse_error = extract_chat_content(response)
+        usage = _usage_value(response, "usage", None)
+        prompt_details = _usage_value(usage, "prompt_tokens_details", None)
+        prompt_tokens = int(_usage_value(usage, "prompt_tokens", 0) or 0)
+        cached_tokens = int(_usage_value(prompt_details, "cached_tokens", 0) or 0)
+        calls.append(
+            {
+                "request": index,
+                "prompt_tokens": prompt_tokens,
+                "cached_tokens": cached_tokens,
+                "parse_error": parse_error,
+            }
+        )
+    cached_after_warmup = max(
+        (call["cached_tokens"] for call in calls[1:]),
+        default=0,
+    )
+    return {
+        "model": model,
+        "session_id": session_id,
+        "repeats": repeats,
+        "prefix_repeats": prefix_repeats,
+        "supported": cached_after_warmup > 0,
+        "cached_after_warmup": cached_after_warmup,
+        "calls": calls,
+    }
 
 
 def _retry_delay_seconds(exc: Exception | None, attempt: int) -> float:
@@ -580,9 +722,10 @@ def chat_completion_with_retry(
                 latency_sec=time.perf_counter() - started,
                 error=last_error,
             )
+            _reset_clients_after_transport_error(exc)
             print(f"[{label}] attempt {attempt}/{max_retries} API error: {last_error}")
             if attempt < max_retries:
-                _rotate_preferred_client()
+                _rotate_preferred_client(model or ATTACK_MODEL)
 
         if attempt < max_retries:
             time.sleep(_retry_delay_seconds(last_exception, attempt))

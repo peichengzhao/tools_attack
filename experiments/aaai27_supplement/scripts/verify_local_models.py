@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify local PromptArmor/PISanitizer/PIGuard checkpoint file sizes."""
+"""Verify local PromptArmor/PISanitizer/PIGuard/DataFilter checkpoints."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--models",
-        default="promptarmor,pisanitizer,piguard",
+        default="attentiontracker,promptguard",
         help="Comma-separated subset of local models to verify",
     )
     parser.add_argument(

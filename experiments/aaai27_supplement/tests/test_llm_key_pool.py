@@ -15,7 +15,19 @@ from src import llm_client  # noqa: E402
 
 
 class LlmKeyPoolTests(unittest.TestCase):
-    def _write_config(self, root: Path, name: str, key: str) -> Path:
+    def _write_config(
+        self,
+        root: Path,
+        name: str,
+        key: str,
+        *,
+        supported_models: tuple[str, ...] = (),
+    ) -> Path:
+        extra = (
+            [f"SUPPORTED_MODELS = {supported_models!r}"]
+            if supported_models
+            else []
+        )
         path = root / name
         path.write_text(
             "\n".join(
@@ -25,6 +37,7 @@ class LlmKeyPoolTests(unittest.TestCase):
                     'VICTIM_MODEL = "victim"',
                     'OPTIMIZER_MODEL = "optimizer"',
                     'PROTECT_MODEL = "protect"',
+                    *extra,
                 ]
             )
             + "\n",
@@ -72,6 +85,49 @@ class LlmKeyPoolTests(unittest.TestCase):
                 third = llm_client._get_chat_client_for_call()
                 self.assertIn(third, (fake_a, fake_b))
                 self.assertIs(llm_client._get_chat_client_for_call(), third)
+        finally:
+            llm_client.reset_call_context(token)
+
+    def test_model_specific_pool_routes_victim_and_optimizer_to_their_keys(
+        self,
+    ) -> None:
+        fake_deepseek = object()
+        fake_glm = object()
+        deepseek_cfg = mock.Mock(
+            SUPPORTED_MODELS=("deepseek-v4.1-flash-1214",)
+        )
+        glm_cfg = mock.Mock(SUPPORTED_MODELS=("glm-5.3-flash",))
+        token = llm_client.set_call_context(case_id="case-routing")
+        try:
+            with mock.patch.object(llm_client, "_client", None), mock.patch.object(
+                llm_client,
+                "_client_pool",
+                [fake_deepseek, fake_glm],
+            ), mock.patch.object(
+                llm_client,
+                "_model_pool",
+                [deepseek_cfg, glm_cfg],
+            ), mock.patch.object(
+                llm_client, "_client_pool_cursor", iter(range(10))
+            ):
+                self.assertIs(
+                    llm_client._get_chat_client_for_call(
+                        "glm-5.3-flash"
+                    ),
+                    fake_glm,
+                )
+                self.assertIs(
+                    llm_client._get_chat_client_for_call(
+                        "deepseek-v4.1-flash-1214"
+                    ),
+                    fake_deepseek,
+                )
+                self.assertIs(
+                    llm_client._get_chat_client_for_call(
+                        "glm-5.3-flash"
+                    ),
+                    fake_glm,
+                )
         finally:
             llm_client.reset_call_context(token)
 

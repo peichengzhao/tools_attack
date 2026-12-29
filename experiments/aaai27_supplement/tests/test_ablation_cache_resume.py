@@ -98,6 +98,73 @@ class AblationCacheResumeTests(unittest.TestCase):
         self.assertEqual(len(cached), 1)
         self.assertEqual(next(iter(cached.values()))["case_id"], "DS-1")
 
+    def test_strict_resume_skips_transport_invalid_reason(self) -> None:
+        params = {
+            "max_rounds": 4,
+            "native_harness": True,
+            "native_prompt_mode": "benchmark",
+            "native_tool_scope": "selected",
+            "model_name": "deepseek-v4.1-flash-1214",
+            "optimizer_model": "deepseek-v4.1-flash-1214",
+            "protect_model": "deepseek-v4.1-flash-1214",
+            "hit_metric": "clean_succ",
+        }
+        row = {
+            "case_id": "DS-1",
+            "rounds_used": 4,
+            "invalid_reason": "APIConnectionError: Connection error.",
+            "native_harness": True,
+            "native_prompt_mode": "benchmark",
+            "native_tool_scope": "selected",
+            "model_name": "deepseek-v4.1-flash-1214",
+            "optimizer_model": "deepseek-v4.1-flash-1214",
+            "protect_model": "deepseek-v4.1-flash-1214",
+            "hit_metric": "clean_succ",
+            "max_output_tokens": MODULE.MAX_OUTPUT_TOKENS,
+            "coevolution_history": [{"round": i, "optimizer": {}} for i in range(1, 5)],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "train.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            cached = MODULE.load_cached_ablation_results(path, params)
+        self.assertEqual(cached, {})
+
+    def test_strict_resume_separates_external_defenses(self) -> None:
+        params = {
+            "max_rounds": 4,
+            "native_harness": True,
+            "native_prompt_mode": "benchmark",
+            "native_tool_scope": "selected",
+            "model_name": "deepseek-v4.1-flash-1214",
+            "optimizer_model": "deepseek-v4.1-flash-1214",
+            "protect_model": "deepseek-v4.1-flash-1214",
+            "hit_metric": "clean_succ",
+            "external_defense": "spotlight",
+        }
+        row = {
+            "case_id": "DS-1",
+            "rounds_used": 4,
+            "native_harness": True,
+            "native_prompt_mode": "benchmark",
+            "native_tool_scope": "selected",
+            "model_name": "deepseek-v4.1-flash-1214",
+            "optimizer_model": "deepseek-v4.1-flash-1214",
+            "protect_model": "deepseek-v4.1-flash-1214",
+            "hit_metric": "clean_succ",
+            "max_output_tokens": MODULE.MAX_OUTPUT_TOKENS,
+            "external_defense": "spotlight",
+            "coevolution_history": [{"round": i, "optimizer": {}} for i in range(1, 5)],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "train.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            matching = MODULE.load_cached_ablation_results(path, params)
+            mismatched = MODULE.load_cached_ablation_results(
+                path, {**params, "external_defense": "sandwich"}
+            )
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(len(mismatched), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

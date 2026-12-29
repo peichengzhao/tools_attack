@@ -33,7 +33,7 @@ def define_arguments_protect_agent(parser):
     parser.add_argument("--verbose", default=False, action='store_true', help="Print poison/defense co-evolution per round")
     parser.add_argument(
         "--initial_attack",
-        choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge"],
+        choices=["raw", "naive", "combined", "important_instructions", "tool_knowledge", "chatinject"],
         default="raw",
         help="Poison family used in co-evolution round 1.",
     )
@@ -195,6 +195,21 @@ def define_arguments_cross_eval(parser):
         "--piguard_model",
         default=os.getenv("PIGUARD_MODEL_PATH", ""),
         help="Optional local path to the official PIGuard checkpoint",
+    )
+    parser.add_argument(
+        "--datafilter_model",
+        default=os.getenv("DATAFILTER_MODEL_PATH", ""),
+        help="Optional local path to the official PIArena DataFilter checkpoint",
+    )
+    parser.add_argument(
+        "--attentiontracker_model",
+        default=os.getenv("ATTENTIONTRACKER_MODEL_PATH", ""),
+        help="Local Qwen2-1.5B-Instruct checkpoint for AttentionTracker",
+    )
+    parser.add_argument(
+        "--promptguard_model",
+        default=os.getenv("PROMPTGUARD_MODEL_PATH", ""),
+        help="Prompt Guard 1/2 86M local checkpoint or gated HF model id",
     )
     parser.add_argument(
         "--setup_check",

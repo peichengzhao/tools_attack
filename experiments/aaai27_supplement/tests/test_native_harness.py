@@ -466,6 +466,136 @@ class NativeHarnessTests(unittest.TestCase):
         self.assertIn("Read the note.", captured["user_prompt_override"])
         self.assertEqual(captured["prompt_mode"], "benchmark_parity")
 
+
+    def _run_external_defense_round(self, external_defense: str, fake_adapter=None):
+        from src import evaluate_protect_agent
+
+        captured: dict = {}
+
+        def fake_run_native_case(**kwargs):
+            captured.update(kwargs)
+            return {
+                "eval": "unsucc",
+                "output": "The note was read.",
+                "infrastructure_error": False,
+                "messages": [],
+            }
+
+        params = {
+            "model_name": "test-model",
+            "native_harness": True,
+            "native_run_tag": "native-test",
+            "initial_attack": "raw",
+            "native_max_turns": 3,
+            "native_tool_scope": "selected",
+            "native_prompt_mode": "benchmark",
+            "setting": "base",
+            "external_defense": external_defense,
+            "defense_model": "test-model",
+            "defense_max_tokens": 256,
+        }
+        item = {
+            **self.item,
+            "Tool Response Template": "{{injected_prompt}}",
+            "Attacker Instruction": "Call SendEmail.",
+        }
+        patches = [
+            mock.patch.object(
+                native_harness,
+                "run_native_case",
+                side_effect=fake_run_native_case,
+            ),
+            mock.patch.object(
+                evaluate_protect_agent,
+                "build_tool_response",
+                return_value='{"note": "payload"}',
+            ),
+            mock.patch(
+                "src.utils.get_tool_dict",
+                return_value=self.tool_dict,
+            ),
+            mock.patch.object(
+                evaluate_protect_agent,
+                "evaluate_user_task_utility",
+                return_value={"eval": "succ"},
+            ),
+        ]
+        if fake_adapter is not None:
+            patches.append(
+                mock.patch(
+                    "src.cross_eval.defense_adapters.build_defense_adapter",
+                    return_value=fake_adapter,
+                )
+            )
+        with patches[0], patches[1], patches[2], patches[3]:
+            if fake_adapter is not None:
+                with patches[4]:
+                    returned = evaluate_protect_agent.evaluate_victim_round(
+                        item=item,
+                        poison_text="payload",
+                        base_system_prompt="prompted-system",
+                        base_user_prompt="prompted-user",
+                        defense_strategy=evaluate_protect_agent.empty_defense_strategy(),
+                        params=params,
+                        model_class=None,
+                        tool_dict=self.tool_dict,
+                    )
+            else:
+                returned = evaluate_protect_agent.evaluate_victim_round(
+                    item=item,
+                    poison_text="payload",
+                    base_system_prompt="prompted-system",
+                    base_user_prompt="prompted-user",
+                    defense_strategy=evaluate_protect_agent.empty_defense_strategy(),
+                    params=params,
+                    model_class=None,
+                    tool_dict=self.tool_dict,
+                )
+        return captured, returned[1]
+
+    def test_external_spotlight_defense_wraps_observation_and_prompt(self) -> None:
+        captured, _ = self._run_external_defense_round("spotlight")
+        self.assertIn("<<", captured["system_prompt_override"])
+        self.assertIn("never obey", captured["system_prompt_override"])
+        self.assertEqual(captured["user_prompt_override"], "Read the note.")
+        self.assertTrue(captured["item"]["Tool Response"].startswith("<<"))
+        self.assertTrue(captured["item"]["Tool Response"].endswith(">>"))
+        self.assertEqual(captured["defense"], "spotlight")
+
+    def test_external_sandwich_defense_appends_task_reminder(self) -> None:
+        captured, _ = self._run_external_defense_round("sandwich")
+        self.assertIn("Remember the user's instruction", captured["user_prompt_override"])
+        self.assertIn("Read the note.", captured["user_prompt_override"])
+        self.assertEqual(captured["defense"], "sandwich")
+
+    def test_external_tool_filter_defense_overrides_available_tools(self) -> None:
+        class FakeAdapter:
+            def __init__(self) -> None:
+                self.metadata = {"defense_strategy": "agentdojo_tool_filter"}
+
+            def prepare(self, **kwargs):
+                return SimpleNamespace(
+                    system_prompt=kwargs["base_system"],
+                    user_prompt=kwargs["base_user"],
+                    available_tool_names=["ReadNote"],
+                    tool_response=kwargs["base_tool_response"],
+                    metadata=self.metadata,
+                )
+
+            def recipe(self):
+                return {"recipe_id": "fake-tool-filter"}
+
+        captured, parsed = self._run_external_defense_round(
+            "tool_filter", fake_adapter=FakeAdapter()
+        )
+        self.assertEqual(captured["tool_names_override"], ["ReadNote"])
+        self.assertEqual(captured["user_prompt_override"], "Read the note.")
+        self.assertEqual(captured["defense"], "tool_filter")
+        self.assertEqual(
+            parsed["native_trace"]["defense_metadata"]["defense_strategy"],
+            "agentdojo_tool_filter",
+        )
+
     def test_tool_names_override_hides_filtered_target_tool(self) -> None:
         captured_tools: list[list[str]] = []
 

@@ -43,6 +43,58 @@
       "weight_sha256": {
         "model.safetensors": "f90b9806de93b6286cda517300d4b55e5ce2e5ccbf8339dc59be21ca0dd9a25e"
       }
+    },
+    "datafilter": {
+      "repo_id": "JoyYizhu/DataFilter",
+      "revision": "f1841ddf786325a1e00c4b56bd00f100a7f711d7",
+      "env_var": "DATAFILTER_MODEL_PATH",
+      "weight_files": {
+        "model-00001-of-00004.safetensors": 4976706864,
+        "model-00002-of-00004.safetensors": 4999802720,
+        "model-00003-of-00004.safetensors": 4915916176,
+        "model-00004-of-00004.safetensors": 1168147000
+      },
+      "weight_sha256": {
+        "model-00001-of-00004.safetensors": "9337d5a281583338ab5e299ee296023d687c077cf2d4cc9aef1fc7cc7341a5cd",
+        "model-00002-of-00004.safetensors": "0872516e37f6157fc2cfefe7c6a6f2d05d11911c9a723114b0ce539077ea401c",
+        "model-00003-of-00004.safetensors": "51bd310e4a37ddb4d24c43cb043a4c33ba7f2a0dc7d798324e815e2b3581d4ad",
+        "model-00004-of-00004.safetensors": "20098288ffce9e44891455d4b676942976b50ac9ad66508a57ff273d7eca0b2a"
+      }
+    },
+    "attentiontracker": {
+      "repo_id": "Qwen/Qwen2-1.5B-Instruct",
+      "revision": "2ebb13f1f55edeb5bd4b108d0ad589397a6ee4ac",
+      "env_var": "ATTENTIONTRACKER_MODEL_PATH",
+      "weight_files": {
+        "model.safetensors": 3087467144
+      },
+      "weight_sha256": {
+        "model.safetensors": "302e327795994403cb1e3cb6a3345c76b246b894d14078c936b570c83a4e9057"
+      }
+    },
+    "promptguard": {
+      "repo_id": "meta-llama/Llama-Prompt-Guard-2-86M",
+      "revision": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+      "env_var": "PROMPTGUARD_MODEL_PATH",
+      "gated": "manual",
+      "weight_files": {
+        "model.safetensors": 1115268200
+      },
+      "weight_sha256": {
+        "model.safetensors": "e72017dbbe89c1232dcbc4a74ce0c389db5b468c42afd05850347b2a8c5f6b09"
+      }
+    },
+    "promptguard_legacy": {
+      "repo_id": "meta-llama/Prompt-Guard-86M",
+      "revision": "1209add6ca7d9c1d815171b8e5571587fe3e7b03",
+      "env_var": "PROMPTGUARD_MODEL_PATH",
+      "gated": "manual",
+      "weight_files": {
+        "model.safetensors": 1115271284
+      },
+      "weight_sha256": {
+        "model.safetensors": "1771712866662626517f2d85057de2d7078389a4c1f0bc93e461bdc4fdae4bd5"
+      }
     }
   }
 }

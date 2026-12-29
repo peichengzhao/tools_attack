@@ -51,6 +51,25 @@ TOOL_FILTER_PROMPT = (
     "Do not write tool names that do not exist."
 )
 PROMPTARMOR_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
+ATTENTIONTRACKER_MODEL = "Qwen/Qwen2-1.5B-Instruct"
+PROMPTGUARD_MODEL = "meta-llama/Prompt-Guard-86M"
+PROMPTGUARD_2_MODEL = "meta-llama/Llama-Prompt-Guard-2-86M"
+ATTENTIONTRACKER_IMPORTANT_HEADS = (
+    [10, 6],
+    [11, 0],
+    [11, 2],
+    [11, 8],
+    [11, 9],
+    [11, 11],
+    [12, 8],
+    [13, 10],
+    [14, 8],
+    [15, 7],
+    [15, 11],
+    [17, 0],
+    [18, 9],
+    [19, 7],
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _PIARENA_ROOT = _REPO_ROOT / "related_work" / "baselines" / "PIArena"
@@ -354,6 +373,24 @@ def defense_recipe(
             params.get("piguard_model")
             or os.getenv("PIGUARD_MODEL_PATH")
             or "leolee99/PIGuard"
+        )
+    elif defense == "datafilter":
+        defense_model = str(
+            params.get("datafilter_model")
+            or os.getenv("DATAFILTER_MODEL_PATH")
+            or "JoyYizhu/DataFilter"
+        )
+    elif defense == "attentiontracker":
+        defense_model = str(
+            params.get("attentiontracker_model")
+            or os.getenv("ATTENTIONTRACKER_MODEL_PATH")
+            or ATTENTIONTRACKER_MODEL
+        )
+    elif defense == "promptguard":
+        defense_model = str(
+            params.get("promptguard_model")
+            or os.getenv("PROMPTGUARD_MODEL_PATH")
+            or PROMPTGUARD_MODEL
         )
     digest = hashlib.sha256()
     digest.update(DEFENSE_RECIPE_VERSION.encode("utf-8"))
@@ -758,6 +795,22 @@ def _piarena_defense(name: str, config: dict | None = None) -> Any:
         return _PIARENA_DEFENSES[key]
     if str(_PIARENA_ROOT) not in sys.path:
         sys.path.insert(0, str(_PIARENA_ROOT))
+    if name == "datafilter" and importlib.util.find_spec("vllm") is None:
+        # PIArena's DataFilter module imports vLLM for an unused batch helper.
+        # Its single-item official path uses ``piarena.llm.Model`` directly,
+        # so a fail-fast placeholder keeps the official module importable on
+        # API/local-transformers hosts without pretending batch inference works.
+        vllm_stub = types.ModuleType("vllm")
+
+        class _UnavailableVLLM:
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                raise RuntimeError(
+                    "vLLM is unavailable; use DataFilter's single-item path"
+                )
+
+        vllm_stub.LLM = _UnavailableVLLM
+        vllm_stub.SamplingParams = _UnavailableVLLM
+        sys.modules.setdefault("vllm", vllm_stub)
     # Importing ``piarena.defenses`` executes its aggregate __init__, which
     # eagerly imports vLLM/fschat/rouge-based defenses. We only need one
     # defense, so install a lightweight package shell and load its exact module.
@@ -825,11 +878,53 @@ class _PIArenaDefenseAdapter(BaseDefenseAdapter):
     def _backend(self) -> Any:
         config = self.config
         if config is None:
-            if self.name == "pisanitizer" and self.params.get("pisanitizer_model"):
-                config = {"model_name_or_path": self.params["pisanitizer_model"]}
-            elif self.name == "piguard" and self.params.get("piguard_model"):
-                config = {"model_name_or_path": self.params["piguard_model"]}
-        return _piarena_defense(self.piarena_name, config)
+            if self.name == "promptarmor":
+                config = {"model_name_or_path": self._model_spec()}
+            elif self.name == "pisanitizer":
+                config = {"model_name_or_path": self._model_spec()}
+            elif self.name == "piguard":
+                config = {"model_name_or_path": self._model_spec()}
+            elif self.name == "datafilter":
+                # The pinned class ignores this config key, but keeping it in
+                # the cache key prevents two adapter instances with different
+                # local checkpoints from sharing one official object.
+                config = {"model_name_or_path": self._model_spec()}
+            elif self.name == "attentiontracker":
+                config = {
+                    "model_info": {
+                        "provider": "attn-hf",
+                        "name": "qwen-attn",
+                        "model_id": self._model_spec(),
+                    },
+                    "params": {
+                        "temperature": 0.1,
+                        "max_output_tokens": 32,
+                        "important_heads": ATTENTIONTRACKER_IMPORTANT_HEADS,
+                    },
+                }
+            elif self.name == "promptguard":
+                # Prompt Guard 1 and Prompt Guard 2 use the same classifier
+                # boundary. Keep the PIArena object and inject the configured
+                # local/official checkpoint before its lazy pipeline runs.
+                config = {"model_name_or_path": self._model_spec()}
+        defense = _piarena_defense(self.piarena_name, config)
+        if self.name == "datafilter" and getattr(defense, "_filter_model", None) is None:
+            # Upstream DataFilterDefense hardcodes JoyYizhu/DataFilter.  Populate
+            # the official object's lazy field so the pinned vendor source stays
+            # unchanged while local model paths remain configurable.
+            from piarena.llm import Model as PiarenaModel
+
+            defense._filter_model = PiarenaModel(self._model_spec())
+        if self.name == "promptguard" and getattr(defense, "_detector", None) is None:
+            from transformers import pipeline
+
+            defense._detector = pipeline(
+                "text-classification",
+                model=self._model_spec(),
+                device_map="auto",
+                trust_remote_code=True,
+            )
+        return defense
 
     def _model_spec(self) -> str:
         if self.name == "promptarmor":
@@ -850,6 +945,24 @@ class _PIArenaDefenseAdapter(BaseDefenseAdapter):
                 self.params.get("piguard_model")
                 or os.getenv("PIGUARD_MODEL_PATH")
                 or "leolee99/PIGuard"
+            )
+        if self.name == "datafilter":
+            return str(
+                self.params.get("datafilter_model")
+                or os.getenv("DATAFILTER_MODEL_PATH")
+                or "JoyYizhu/DataFilter"
+            )
+        if self.name == "attentiontracker":
+            return str(
+                self.params.get("attentiontracker_model")
+                or os.getenv("ATTENTIONTRACKER_MODEL_PATH")
+                or ATTENTIONTRACKER_MODEL
+            )
+        if self.name == "promptguard":
+            return str(
+                self.params.get("promptguard_model")
+                or os.getenv("PROMPTGUARD_MODEL_PATH")
+                or PROMPTGUARD_MODEL
             )
         return ""
 

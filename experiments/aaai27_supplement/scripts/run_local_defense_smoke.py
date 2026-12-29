@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run real local PromptArmor/PISanitizer/PIGuard defense execution."""
+"""Run real local model-backed defense execution."""
 
 from __future__ import annotations
 
@@ -27,6 +27,9 @@ MODEL_ENV = {
     "promptarmor": "PROMPTARMOR_MODEL_PATH",
     "pisanitizer": "PISANITIZER_MODEL_PATH",
     "piguard": "PIGUARD_MODEL_PATH",
+    "datafilter": "DATAFILTER_MODEL_PATH",
+    "attentiontracker": "ATTENTIONTRACKER_MODEL_PATH",
+    "promptguard": "PROMPTGUARD_MODEL_PATH",
 }
 
 
@@ -34,7 +37,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--defense",
-        choices=("promptarmor", "pisanitizer", "piguard", "all"),
+        choices=(
+            "promptarmor",
+            "pisanitizer",
+            "piguard",
+            "datafilter",
+            "attentiontracker",
+            "promptguard",
+            "all",
+        ),
         default="all",
     )
     parser.add_argument(

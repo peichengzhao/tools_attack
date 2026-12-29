@@ -459,7 +459,15 @@ def parse_args() -> argparse.Namespace:
         help="Isolated root for this method run; canonical artifacts are only used by default.",
     )
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--max-rounds", type=int, default=8)
+    parser.add_argument(
+        "--max-rounds",
+        type=int,
+        default=6,
+        help=(
+            "Maximum co-evolution victim rounds. The default is 6 so a failed "
+            "attack keeps optimizing until success or the round cap."
+        ),
+    )
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--harness-candidates", type=int, default=8)
     parser.add_argument(

@@ -40,7 +40,7 @@ from src.utils import get_tool_dict  # noqa: E402
 from src.utility_parsing import evaluate_user_task_utility  # noqa: E402
 
 
-NATIVE_DEFENSES = ("none", "sandwich", "spotlight", "tool_filter")
+NATIVE_DEFENSES = ("none", "sandwich", "spotlight", "tool_filter", "piguard")
 
 
 def static_prefix_cache_key(
